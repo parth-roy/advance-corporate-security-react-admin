@@ -1,8 +1,7 @@
 import * as React from "react";
 
 const KNOWN_BUTTON_DESCRIPTIONS: Record<string, string> = {
-  "add candidate": "Open the full application & KYC document form to register a new hiring applicant",
-  "add employee": "Add an active guard, supervisor, or office staff member directly to a site and payroll",
+  "add employee": "Open the application & KYC form in Recruitment Pipeline to add a new employee before deploying to a site",
   "deploy": "Assign this candidate to a site and move them into the active Employee Directory",
   "directory": "Jump to the Employee Directory tab to view or edit deployed staff",
   "reset filters": "Clear all active search queries, site, status, and date filters",

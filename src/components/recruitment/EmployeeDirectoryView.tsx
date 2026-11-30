@@ -6,7 +6,6 @@ import {
   Eye,
   Landmark,
   Pencil,
-  Plus,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -150,7 +149,6 @@ export function EmployeeDirectoryView() {
   const {
     data,
     fetchEmployeesPaginated,
-    createEmployee,
     updateEmployee,
     deleteEmployee,
     previewNextEmployeeCode,
@@ -213,12 +211,6 @@ export function EmployeeDirectoryView() {
   useEffect(() => {
     void loadEmployees();
   }, [loadEmployees, data.employees.length]);
-
-  const openCreateDialog = () => {
-    setEditing(null);
-    setForm(EMPTY_EMP_FORM);
-    setDialogOpen(true);
-  };
 
   const openEditDialog = (emp: EmployeeRecord) => {
     setEditing(emp);
@@ -288,9 +280,6 @@ export function EmployeeDirectoryView() {
       if (editing) {
         await updateEmployee({ ...editing, ...payload, id: editing.id });
         toast.success(`Updated employee "${payload.fullName}".`);
-      } else {
-        await createEmployee(payload);
-        toast.success(`Added "${payload.fullName}" to Employee Directory.`);
       }
       setDialogOpen(false);
       await loadEmployees();
@@ -388,10 +377,6 @@ export function EmployeeDirectoryView() {
                 Reset Filters
               </Button>
             )}
-            <Button type="button" onClick={openCreateDialog}>
-              <Plus className="size-4" />
-              Add Employee
-            </Button>
           </div>
         </div>
 

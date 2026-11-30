@@ -295,7 +295,7 @@ function RecruitmentPage() {
               </Button>
             )}
             <Button onClick={openNewFormPage}>
-              <Plus className="size-4" />Add Candidate
+              <Plus className="size-4" />Add Employee
             </Button>
           </div>
         </div>
