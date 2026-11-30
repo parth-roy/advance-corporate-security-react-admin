@@ -1252,3 +1252,47 @@ export interface OnboardingImportSummary {
   };
   errors: OnboardingValidationError[];
 }
+
+export type QuotationType = "MONTHLY" | "PER_PARTY";
+export type QuotationStatus = "DRAFT" | "SENT" | "ACCEPTED" | "REJECTED";
+
+export interface QuotationRateRow {
+  serviceName: string;
+  dutyLine1: string;
+  dutyLine2: string;
+  monthlyRateText: string;
+  rateAmount?: number;
+  rateUnit?: string;
+}
+
+export interface QuotationRecord {
+  id: string;
+  quotationType: QuotationType;
+  quotationNo: string;
+  quotationDate: string;
+  dateLabel: string;
+  titleLine1: string;
+  titleLine2: string;
+  servicesHeadline: string;
+  toName: string;
+  siteId?: string | null;
+  siteName: string;
+  address: string;
+  mobile: string;
+  email: string;
+  workType: string;
+  dutyBasis: string;
+  salutation: string;
+  introText: string;
+  rateItems: QuotationRateRow[];
+  gstNote: string;
+  includedNote: string;
+  terms: string[];
+  closingText: string;
+  signatoryOrg: string;
+  signatoryLine: string;
+  status: QuotationStatus;
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}

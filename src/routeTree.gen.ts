@@ -14,6 +14,7 @@ import { Route as AttendanceRouteImport } from './routes/attendance'
 import { Route as BillingRouteImport } from './routes/billing'
 import { Route as EsiPfRouteImport } from './routes/esi-pf'
 import { Route as PayslipsRouteImport } from './routes/payslips'
+import { Route as QuotationsRouteImport } from './routes/quotations'
 import { Route as RecruitmentRouteImport } from './routes/recruitment'
 import { Route as SalaryRouteImport } from './routes/salary'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -44,6 +45,11 @@ const PayslipsRoute = PayslipsRouteImport.update({
   path: '/payslips',
   getParentRoute: () => rootRouteImport,
 } as any)
+const QuotationsRoute = QuotationsRouteImport.update({
+  id: '/quotations',
+  path: '/quotations',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RecruitmentRoute = RecruitmentRouteImport.update({
   id: '/recruitment',
   path: '/recruitment',
@@ -71,6 +77,7 @@ export interface FileRoutesByFullPath {
   '/billing': typeof BillingRoute
   '/esi-pf': typeof EsiPfRoute
   '/payslips': typeof PayslipsRoute
+  '/quotations': typeof QuotationsRoute
   '/recruitment': typeof RecruitmentRoute
   '/salary': typeof SalaryRoute
   '/settings': typeof SettingsRoute
@@ -82,6 +89,7 @@ export interface FileRoutesByTo {
   '/billing': typeof BillingRoute
   '/esi-pf': typeof EsiPfRoute
   '/payslips': typeof PayslipsRoute
+  '/quotations': typeof QuotationsRoute
   '/recruitment': typeof RecruitmentRoute
   '/salary': typeof SalaryRoute
   '/settings': typeof SettingsRoute
@@ -94,6 +102,7 @@ export interface FileRoutesById {
   '/billing': typeof BillingRoute
   '/esi-pf': typeof EsiPfRoute
   '/payslips': typeof PayslipsRoute
+  '/quotations': typeof QuotationsRoute
   '/recruitment': typeof RecruitmentRoute
   '/salary': typeof SalaryRoute
   '/settings': typeof SettingsRoute
@@ -107,6 +116,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/esi-pf'
     | '/payslips'
+    | '/quotations'
     | '/recruitment'
     | '/salary'
     | '/settings'
@@ -118,6 +128,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/esi-pf'
     | '/payslips'
+    | '/quotations'
     | '/recruitment'
     | '/salary'
     | '/settings'
@@ -129,6 +140,7 @@ export interface FileRouteTypes {
     | '/billing'
     | '/esi-pf'
     | '/payslips'
+    | '/quotations'
     | '/recruitment'
     | '/salary'
     | '/settings'
@@ -141,6 +153,7 @@ export interface RootRouteChildren {
   BillingRoute: typeof BillingRoute
   EsiPfRoute: typeof EsiPfRoute
   PayslipsRoute: typeof PayslipsRoute
+  QuotationsRoute: typeof QuotationsRoute
   RecruitmentRoute: typeof RecruitmentRoute
   SalaryRoute: typeof SalaryRoute
   SettingsRoute: typeof SettingsRoute
@@ -184,6 +197,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PayslipsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/quotations': {
+      id: '/quotations'
+      path: '/quotations'
+      fullPath: '/quotations'
+      preLoaderRoute: typeof QuotationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/recruitment': {
       id: '/recruitment'
       path: '/recruitment'
@@ -221,6 +241,7 @@ const rootRouteChildren: RootRouteChildren = {
   BillingRoute: BillingRoute,
   EsiPfRoute: EsiPfRoute,
   PayslipsRoute: PayslipsRoute,
+  QuotationsRoute: QuotationsRoute,
   RecruitmentRoute: RecruitmentRoute,
   SalaryRoute: SalaryRoute,
   SettingsRoute: SettingsRoute,

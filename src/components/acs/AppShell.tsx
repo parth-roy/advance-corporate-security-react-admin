@@ -11,6 +11,7 @@ import {
   LogOut,
   type LucideIcon,
   ReceiptText,
+  ScrollText,
   Search,
   Settings,
   ShieldCheck,
@@ -67,6 +68,7 @@ type AppRoutePath =
   | "/esi-pf"
   | "/salary"
   | "/payslips"
+  | "/quotations"
   | "/billing"
   | "/settings";
 
@@ -153,6 +155,13 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "FINANCE",
     items: [
       {
+        title: "Quotations",
+        to: "/quotations",
+        icon: ScrollText,
+        section: "Finance",
+        keywords: ["quotation", "quotations", "monthly quotation", "rate", "proposal", "word", "docx"],
+      },
+      {
         title: "Billing",
         to: "/billing",
         icon: ReceiptText,
@@ -207,6 +216,7 @@ function moduleToTarget(moduleName: string): RouteSearchTarget {
   if (m.includes("esi") || m.includes("pf") || m.includes("statut")) return { to: "/esi-pf" };
   if (m.includes("payslip")) return { to: "/payslips" };
   if (m.includes("payroll") || m.includes("salary")) return { to: "/salary" };
+  if (m.includes("quot")) return { to: "/quotations" };
   if (m.includes("bill") || m.includes("invoice")) return { to: "/billing" };
   if (m.includes("auth") || m.includes("profile")) {
     return { to: "/settings", search: { tab: "profile" } };
