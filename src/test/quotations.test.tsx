@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppShell } from "@/components/acs/AppShell";
 import { INITIAL_ACS_DATA } from "@/lib/acs-seed";
 import { AcsStoreProvider } from "@/lib/acs-store";
 import { AuthProvider } from "@/lib/auth";
@@ -21,6 +22,21 @@ beforeAll(() => {
       unobserve() {}
       disconnect() {}
     };
+  }
+  if (typeof window.matchMedia === "undefined") {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
   }
   if (typeof URL.createObjectURL === "undefined") {
     URL.createObjectURL = vi.fn(() => "blob:mock-docx");
@@ -35,7 +51,92 @@ function createJsonResponse(body: unknown, status = 200) {
   });
 }
 
-describe("Quotations Module (Monthly Quotation & Exact Word Replica)", () => {
+function setupMockFetch() {
+  const savedList: Record<string, any>[] = [];
+
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const method = init?.method ?? "GET";
+
+    if (url.endsWith("/api/admin/auth/me")) {
+      return createJsonResponse({
+        success: true,
+        data: {
+          user: {
+            id: "u1",
+            name: "Admin",
+            email: "admin@advancecorporatesecurity.com",
+            role: "super_admin",
+            isActive: true,
+          },
+        },
+      });
+    }
+    if (url.endsWith("/api/admin/overview")) {
+      return createJsonResponse({ success: true, data: INITIAL_ACS_DATA });
+    }
+    if (url.includes("/api/admin/quotations/next-number")) {
+      return createJsonResponse({ success: true, data: { quotationNo: "ACS/QTN/WB/2026-1201-01" } });
+    }
+    if (url.includes("/api/admin/quotations?") && method === "GET") {
+      return createJsonResponse({ success: true, data: savedList });
+    }
+    if (url.endsWith("/api/admin/quotations") && method === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const created = { ...body, id: `qtn-${savedList.length + 1}`, createdAt: "2026-12-01T10:00:00Z" };
+      savedList.push(created);
+      return createJsonResponse({ success: true, data: created }, 201);
+    }
+    if (url.endsWith("/api/admin/quotations/export-docx") && method === "POST") {
+      return new Response(
+        new Blob(["PK-MOCK-DOCX"], {
+          type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        }),
+        { status: 200 }
+      );
+    }
+    return createJsonResponse({ success: true, data: {} });
+  });
+}
+
+function renderQuotationsRoute(initialUrl = "/quotations", withAppShell = false) {
+  const queryClient = new QueryClient();
+  const rootRoute = createRootRoute({
+    component: () => (
+      <AuthProvider>
+        <AcsStoreProvider>
+          {withAppShell ? (
+            <AppShell>
+              <Outlet />
+            </AppShell>
+          ) : (
+            <Outlet />
+          )}
+        </AcsStoreProvider>
+      </AuthProvider>
+    ),
+  });
+  const qRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/quotations",
+    validateSearch: QuotationsRoute.options.validateSearch,
+    component: QuotationsRoute.options.component!,
+  });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([qRoute]),
+    history: createMemoryHistory({ initialEntries: [initialUrl] }),
+    context: { queryClient },
+  });
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  );
+  return router;
+}
+
+describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + Sidebar Dropdown)", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.localStorage.setItem("acs_admin_auth_token", "test-jwt-token");
@@ -45,79 +146,13 @@ describe("Quotations Module (Monthly Quotation & Exact Word Replica)", () => {
     vi.restoreAllMocks();
   });
 
-  it("loads Monthly Quotation builder, updates live replica preview, saves, and exports .docx", async () => {
-    const savedList: Record<string, any>[] = [];
+  it("renders Finance -> Quotations sidebar dropdown with all 3 quotation sections and loads Monthly builder", async () => {
+    const fetchMock = setupMockFetch();
+    renderQuotationsRoute("/quotations?type=monthly", true);
 
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const method = init?.method ?? "GET";
-
-      if (url.endsWith("/api/admin/auth/me")) {
-        return createJsonResponse({
-          success: true,
-          data: {
-            user: {
-              id: "u1",
-              name: "Admin",
-              email: "admin@advancecorporatesecurity.com",
-              role: "super_admin",
-              isActive: true,
-            },
-          },
-        });
-      }
-      if (url.endsWith("/api/admin/overview")) {
-        return createJsonResponse({ success: true, data: INITIAL_ACS_DATA });
-      }
-      if (url.includes("/api/admin/quotations/next-number")) {
-        return createJsonResponse({ success: true, data: { quotationNo: "ACS/QTN/WB/2026-1130-01" } });
-      }
-      if (url.includes("/api/admin/quotations?") && method === "GET") {
-        return createJsonResponse({ success: true, data: savedList });
-      }
-      if (url.endsWith("/api/admin/quotations") && method === "POST") {
-        const body = JSON.parse(String(init?.body ?? "{}"));
-        const created = { ...body, id: "qtn-1", createdAt: "2026-11-30T10:00:00Z" };
-        savedList.push(created);
-        return createJsonResponse({ success: true, data: created }, 201);
-      }
-      if (url.endsWith("/api/admin/quotations/export-docx") && method === "POST") {
-        return new Response(new Blob(["PK-MOCK-DOCX"], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), {
-          status: 200,
-        });
-      }
-      return createJsonResponse({ success: true, data: {} });
-    });
-
-    const queryClient = new QueryClient();
-    const rootRoute = createRootRoute({
-      component: () => (
-        <AuthProvider>
-          <AcsStoreProvider>
-            <Outlet />
-          </AcsStoreProvider>
-        </AuthProvider>
-      ),
-    });
-    const qRoute = createRoute({
-      getParentRoute: () => rootRoute,
-      path: "/quotations",
-      component: QuotationsRoute.options.component!,
-    });
-    const router = createRouter({
-      routeTree: rootRoute.addChildren([qRoute]),
-      history: createMemoryHistory({ initialEntries: ["/quotations"] }),
-      context: { queryClient },
-    });
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
-
-    expect(await screen.findByRole("tab", { name: /Monthly Quotation/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Party \/ Per-Duty Quotation/i })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Monthly Quotation" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Per Day Basis Quotation" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Only For Security Guard Quotation" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /New Monthly Quotation/i }));
     expect(await screen.findByText("Live Word (.docx) Replica Preview")).toBeInTheDocument();
@@ -139,7 +174,7 @@ describe("Quotations Module (Monthly Quotation & Exact Word Replica)", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         expect.stringContaining("/api/admin/quotations"),
-        expect.objectContaining({ method: "POST" }),
+        expect.objectContaining({ method: "POST" })
       );
     });
 
@@ -147,8 +182,58 @@ describe("Quotations Module (Monthly Quotation & Exact Word Replica)", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         expect.stringContaining("/api/admin/quotations/export-docx"),
-        expect.objectContaining({ method: "POST" }),
+        expect.objectContaining({ method: "POST" })
       );
+    });
+  });
+
+  it("supports Per Day Basis Quotation with dynamic role columns, auto-calculation, and .docx export", async () => {
+    const fetchMock = setupMockFetch();
+    renderQuotationsRoute("/quotations?type=per-day");
+
+    fireEvent.click(await screen.findByRole("button", { name: /New Per Day Basis Quotation/i }));
+    expect(await screen.findByText(/Live A4 Quotation Preview \(Per Day Basis\)/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("e.g., Henfruit Proteins PVT. LTD."), {
+      target: { value: "Metro Facility Services Ltd." },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Village, District, State - PIN"), {
+      target: { value: "Salt Lake Sector V, Kolkata" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Add Role/i }));
+    expect(screen.getByText(/Role Columns \(3\)/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Download Word \(\.docx\)/i }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([u]) => String(u).includes("/api/admin/quotations/export-docx"));
+      expect(call).toBeTruthy();
+      const body = JSON.parse(String(call?.[1]?.body ?? "{}"));
+      expect(body.quotationType).toBe("PER_DAY");
+      expect(body.roleColumns.length).toBe(3);
+    });
+  });
+
+  it("supports Only For Security Guard (With Bonus) Quotation calculator and .docx export", async () => {
+    const fetchMock = setupMockFetch();
+    renderQuotationsRoute("/quotations?type=security-guard");
+
+    fireEvent.click(await screen.findByRole("button", { name: /New Security Guard Quotation/i }));
+    expect(await screen.findByText(/Live A4 Quotation Preview \(Only For Security Guard\)/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("e.g., Mr. Biswajit Mondal"), {
+      target: { value: "Mr. Biswajit Mondal" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Calculate/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Recalculate Breakdown & Round Off/i }));
+    expect(screen.getByText("34,890.00")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Download Word \(\.docx\)/i }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([u]) => String(u).includes("/api/admin/quotations/export-docx"));
+      expect(call).toBeTruthy();
+      const body = JSON.parse(String(call?.[1]?.body ?? "{}"));
+      expect(body.quotationType).toBe("SECURITY_GUARD");
+      expect(body.breakdownRows.some((r: { particulars: string }) => r.particulars.includes("Bonus"))).toBe(true);
     });
   });
 });

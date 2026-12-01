@@ -1253,8 +1253,9 @@ export interface OnboardingImportSummary {
   errors: OnboardingValidationError[];
 }
 
-export type QuotationType = "MONTHLY" | "PER_PARTY";
+export type QuotationType = "MONTHLY" | "PER_DAY" | "SECURITY_GUARD" | "PER_PARTY";
 export type QuotationStatus = "DRAFT" | "SENT" | "ACCEPTED" | "REJECTED";
+export type QuotationBreakdownRowStyle = "NORMAL" | "SUBTOTAL" | "HIGHLIGHT" | "GRAND_TOTAL";
 
 export interface QuotationRateRow {
   serviceName: string;
@@ -1263,6 +1264,14 @@ export interface QuotationRateRow {
   monthlyRateText: string;
   rateAmount?: number;
   rateUnit?: string;
+}
+
+export interface QuotationBreakdownRow {
+  particulars: string;
+  rateOrSlab?: string;
+  amountText?: string;
+  values?: string[];
+  rowStyle?: QuotationBreakdownRowStyle;
 }
 
 export interface QuotationRecord {
@@ -1278,14 +1287,21 @@ export interface QuotationRecord {
   siteId?: string | null;
   siteName: string;
   address: string;
+  contactPerson?: string;
   mobile: string;
   email: string;
   workType: string;
   dutyBasis: string;
+  baseDuty?: string;
   salutation: string;
   introText: string;
   rateItems: QuotationRateRow[];
+  roleColumns?: string[];
+  breakdownRows?: QuotationBreakdownRow[];
   gstNote: string;
+  quotedDailyRateNote?: string;
+  monthlyBillingHeading?: string;
+  monthlyBillingNote?: string;
   includedNote: string;
   terms: string[];
   closingText: string;

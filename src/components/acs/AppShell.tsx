@@ -5,6 +5,8 @@ import {
   Building2,
   CalendarCheck2,
   CheckCheck,
+  ChevronDown,
+  ChevronRight,
   FileSpreadsheet,
   FileText,
   LayoutDashboard,
@@ -14,6 +16,7 @@ import {
   ScrollText,
   Search,
   Settings,
+  Shield,
   ShieldCheck,
   Shirt,
   UserCircle2,
@@ -48,6 +51,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarSeparator,
   SidebarTrigger,
@@ -72,18 +78,30 @@ type AppRoutePath =
   | "/billing"
   | "/settings";
 
+type AppSearchQuery = {
+  tab?: "profile" | "settings" | "sites" | "employees";
+  type?: "monthly" | "per-day" | "security-guard";
+};
+
 interface RouteSearchTarget {
   to: AppRoutePath;
-  search?: { tab: "profile" | "settings" | "sites" | "employees" };
+  search?: AppSearchQuery;
+}
+
+interface NavSubItem {
+  title: string;
+  to: AppRoutePath;
+  search: AppSearchQuery;
 }
 
 interface NavItem {
   title: string;
   to: AppRoutePath;
-  search?: { tab: "profile" | "settings" | "sites" | "employees" };
+  search?: AppSearchQuery;
   icon: LucideIcon;
   section: string;
   keywords: string[];
+  children?: NavSubItem[];
 }
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -159,7 +177,34 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         to: "/quotations",
         icon: ScrollText,
         section: "Finance",
-        keywords: ["quotation", "quotations", "monthly quotation", "rate", "proposal", "word", "docx"],
+        keywords: [
+          "quotation",
+          "quotations",
+          "monthly quotation",
+          "per day basis",
+          "security guard quotation",
+          "rate",
+          "proposal",
+          "word",
+          "docx",
+        ],
+        children: [
+          {
+            title: "Monthly Quotation",
+            to: "/quotations",
+            search: { type: "monthly" },
+          },
+          {
+            title: "Per Day Basis Quotation",
+            to: "/quotations",
+            search: { type: "per-day" },
+          },
+          {
+            title: "Only For Security Guard Quotation",
+            to: "/quotations",
+            search: { type: "security-guard" },
+          },
+        ],
       },
       {
         title: "Billing",
@@ -174,6 +219,30 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 
 const ALL_SEARCH_MODULES: NavItem[] = [
   ...NAV_GROUPS.flatMap((g) => g.items),
+  {
+    title: "Monthly Quotation",
+    to: "/quotations",
+    search: { type: "monthly" },
+    icon: ScrollText,
+    section: "Finance",
+    keywords: ["monthly quotation", "quotation", "manpower supply"],
+  },
+  {
+    title: "Per Day Basis Quotation",
+    to: "/quotations",
+    search: { type: "per-day" },
+    icon: FileSpreadsheet,
+    section: "Finance",
+    keywords: ["per day quotation", "per day basis", "housekeeping quotation", "supervisor"],
+  },
+  {
+    title: "Only For Security Guard Quotation",
+    to: "/quotations",
+    search: { type: "security-guard" },
+    icon: Shield,
+    section: "Finance",
+    keywords: ["security guard quotation", "with bonus", "minimum wages quotation", "round off"],
+  },
   {
     title: "Employee Directory",
     to: "/recruitment",
@@ -248,7 +317,17 @@ function AcsSidebar({
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const { data } = useAcsStore();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const locationState = useRouterState({ select: (s) => s.location });
+  const pathname = locationState.pathname;
+  const searchObj = locationState.search as Record<string, unknown> | undefined;
+  const rawQuotationType = typeof searchObj?.["type"] === "string" ? searchObj["type"] : "monthly";
+  const [quotationsOpen, setQuotationsOpen] = useState(pathname === "/quotations");
+
+  useEffect(() => {
+    if (pathname === "/quotations") {
+      setQuotationsOpen(true);
+    }
+  }, [pathname]);
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border">
@@ -268,6 +347,59 @@ function AcsSidebar({
               <SidebarMenu>
                 {group.items.map((item) => {
                   const active = pathname === item.to;
+                  if (item.children && item.children.length > 0) {
+                    const isOpen = quotationsOpen;
+                    return (
+                      <SidebarMenuItem key={item.to}>
+                        <SidebarMenuButton
+                          type="button"
+                          isActive={active}
+                          tooltip={item.title}
+                          aria-expanded={isOpen}
+                          onClick={() => setQuotationsOpen((prev) => !prev)}
+                          className="justify-between rounded-lg font-medium data-[active=true]:bg-brand-accent-soft data-[active=true]:font-semibold data-[active=true]:text-primary"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <item.icon className="size-4 shrink-0" />
+                            <span className="truncate">{item.title}</span>
+                          </span>
+                          {!collapsed ? (
+                            isOpen ? (
+                              <ChevronDown className="size-3.5 shrink-0 opacity-70" />
+                            ) : (
+                              <ChevronRight className="size-3.5 shrink-0 opacity-70" />
+                            )
+                          ) : null}
+                        </SidebarMenuButton>
+                        {isOpen ? (
+                          <SidebarMenuSub>
+                            {item.children.map((sub) => {
+                              const subActive =
+                                pathname === sub.to &&
+                                (sub.search.type ?? "monthly") ===
+                                  (rawQuotationType === "per-day" || rawQuotationType === "security-guard"
+                                    ? rawQuotationType
+                                    : "monthly");
+                              return (
+                                <SidebarMenuSubItem key={`${sub.to}-${sub.search.type ?? "default"}`}>
+                                  <SidebarMenuSubButton
+                                    asChild
+                                    size="sm"
+                                    isActive={subActive}
+                                    className="data-[active=true]:bg-brand-accent-soft data-[active=true]:font-semibold data-[active=true]:text-primary"
+                                  >
+                                    <Link to={sub.to} search={sub.search}>
+                                      <span>{sub.title}</span>
+                                    </Link>
+                                  </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                              );
+                            })}
+                          </SidebarMenuSub>
+                        ) : null}
+                      </SidebarMenuItem>
+                    );
+                  }
                   return (
                     <SidebarMenuItem key={item.to}>
                       <SidebarMenuButton
@@ -345,6 +477,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = locationState.pathname;
   const searchObj = locationState.search as Record<string, unknown> | undefined;
   const searchTab = searchObj?.["tab"];
+  const searchType = typeof searchObj?.["type"] === "string" ? searchObj["type"] : "";
   const searchView = searchObj?.["view"];
   const searchMode = searchObj?.["mode"];
   const searchSite = typeof searchObj?.["site"] === "string" ? searchObj["site"] : "";
@@ -354,6 +487,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isIssueUniformView = pathname === "/uniforms" && searchView === "issue";
   const isAttendanceSiteView = pathname === "/attendance" && Boolean(searchSite.trim());
   const isCandidateFullView = pathname === "/recruitment" && searchMode === "view";
+  const isQuotationsView = pathname === "/quotations";
 
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -388,7 +522,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             ? `${searchSite} — Attendance`
             : isCandidateFullView
               ? "Employee Full Profile"
-              : (ALL_SEARCH_MODULES.find((r) => r.to === pathname)?.title ?? "Dashboard");
+              : isQuotationsView
+                ? searchType === "per-day"
+                  ? "Per Day Basis Quotation"
+                  : searchType === "security-guard"
+                    ? "Only For Security Guard Quotation"
+                    : "Monthly Quotation"
+                : (ALL_SEARCH_MODULES.find((r) => r.to === pathname)?.title ?? "Dashboard");
   const currentSection = isProfileView || isSitesView
     ? "System"
     : isIssueUniformView || isAttendanceSiteView || isCandidateFullView || isEmployeeDirectoryView
@@ -564,6 +704,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     } else if (target.to === "/recruitment" && target.search) {
       const tab = target.search.tab === "employees" ? "employees" : "pipeline";
       void navigate({ to: "/recruitment", search: { tab } });
+    } else if (target.to === "/quotations" && target.search?.type) {
+      void navigate({ to: "/quotations", search: { type: target.search.type } });
     } else {
       void navigate({ to: target.to });
     }

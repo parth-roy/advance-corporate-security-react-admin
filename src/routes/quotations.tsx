@@ -1,22 +1,56 @@
-import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { CalendarDays, FileSpreadsheet, ScrollText } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { CalendarDays, FileSpreadsheet, Shield } from "lucide-react";
 import { MonthlyQuotationBuilder } from "@/components/quotations/MonthlyQuotationBuilder";
+import { BreakdownQuotationBuilder } from "@/components/quotations/BreakdownQuotationBuilder";
+
+export type QuotationSectionType = "monthly" | "per-day" | "security-guard";
+
+const QUOTATION_SECTIONS: {
+  id: QuotationSectionType;
+  label: string;
+  description: string;
+  icon: typeof CalendarDays;
+}[] = [
+  {
+    id: "monthly",
+    label: "Monthly Quotation",
+    description: "Fixed monthly manpower supply rates with dynamic service & duty table.",
+    icon: CalendarDays,
+  },
+  {
+    id: "per-day",
+    label: "Per Day Basis Quotation",
+    description: "Multi-role per-day & 26-day statutory cost breakdown (Basic, ESI, EPF, Admin, Reliever).",
+    icon: FileSpreadsheet,
+  },
+  {
+    id: "security-guard",
+    label: "Only For Security Guard Quotation",
+    description: "Detailed Security Guard monthly cost breakdown including Bonus & Round Off.",
+    icon: Shield,
+  },
+];
 
 export const Route = createFileRoute("/quotations")({
+  validateSearch: (search: Record<string, unknown>): { type?: QuotationSectionType } => {
+    const raw = typeof search["type"] === "string" ? search["type"].toLowerCase() : "";
+    if (raw === "per-day" || raw === "security-guard" || raw === "monthly") {
+      return { type: raw };
+    }
+    return {};
+  },
   head: () => ({
     meta: [
       { title: "Quotations — ACS Admin Panel" },
       {
         name: "description",
         content:
-          "Create, customize, preview, and export Monthly and Party-Wise Manpower Supply Quotations in Word (.docx) and PDF formats for Advance Corporate Security.",
+          "Create, customize, preview, and export Monthly, Per Day Basis, and Security Guard Quotations in Word (.docx) and PDF formats for Advance Corporate Security.",
       },
       { property: "og:title", content: "Quotations — ACS Admin Panel" },
       {
         property: "og:description",
-        content: "Monthly & Party-Wise Quotation builder with Word (.docx) and PDF export.",
+        content: "Monthly, Per Day Basis & Security Guard Quotation builders with Word (.docx) and PDF export.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -26,44 +60,51 @@ export const Route = createFileRoute("/quotations")({
 });
 
 function QuotationsPage() {
-  const [tab, setTab] = useState<"monthly" | "per-party">("monthly");
+  const { type } = Route.useSearch();
+  const navigate = useNavigate();
+  const activeType: QuotationSectionType = type ?? "monthly";
+  const currentMeta = QUOTATION_SECTIONS.find((s) => s.id === activeType) ?? QUOTATION_SECTIONS[0]!;
 
   return (
-    <div className="space-y-6">
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "monthly" | "per-party")} className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList>
-            <TabsTrigger value="monthly" className="gap-1.5">
-              <CalendarDays className="size-3.5" />
-              Monthly Quotation
-            </TabsTrigger>
-            <TabsTrigger value="per-party" className="gap-1.5">
-              <FileSpreadsheet className="size-3.5" />
-              Party / Per-Duty Quotation
-            </TabsTrigger>
-          </TabsList>
+    <div className="space-y-5">
+      {/* Dedicated Section Header + Quick Section Switcher synced with Sidebar Dropdown */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div>
+          <h2 className="text-base font-bold text-foreground">{currentMeta.label}</h2>
+          <p className="text-xs text-muted-foreground">{currentMeta.description}</p>
         </div>
 
-        <TabsContent value="monthly" className="mt-0">
-          <MonthlyQuotationBuilder />
-        </TabsContent>
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-muted/60 p-1">
+          {QUOTATION_SECTIONS.map((sec) => {
+            const Icon = sec.icon;
+            const isActive = activeType === sec.id;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => void navigate({ to: "/quotations", search: { type: sec.id } })}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  isActive
+                    ? "bg-background font-semibold text-primary shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon className="size-3.5" />
+                <span>{sec.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-        <TabsContent value="per-party" className="mt-0">
-          <div className="acs-card mx-auto max-w-2xl space-y-3 p-8 text-center">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <ScrollText className="size-6" />
-            </div>
-            <h2 className="text-lg font-bold text-foreground">
-              Party / Per-Duty Quotation Template Ready
-            </h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Monthly Quotations are active in the first tab using your official ACS Word template.
-              Whenever you share your <strong>Party / Per-Duty Quotation</strong> Word (<code>.docx</code>) file,
-              we will plug its exact replica and `.docx` + PDF exporter directly into this section in the same way.
-            </p>
-          </div>
-        </TabsContent>
-      </Tabs>
+      {/* Render completely separate section per selected Quotation option */}
+      {activeType === "monthly" ? (
+        <MonthlyQuotationBuilder key="monthly" />
+      ) : activeType === "per-day" ? (
+        <BreakdownQuotationBuilder key="per-day" variant="PER_DAY" />
+      ) : (
+        <BreakdownQuotationBuilder key="security-guard" variant="SECURITY_GUARD" />
+      )}
     </div>
   );
 }

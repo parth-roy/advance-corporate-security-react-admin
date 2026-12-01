@@ -109,7 +109,7 @@ function createDefaultMonthlyDraft(quotationNo = ""): MonthlyQuotationDraft {
 function quotationToDraft(q: QuotationRecord): MonthlyQuotationDraft {
   return {
     id: q.id,
-    quotationType: q.quotationType,
+    quotationType: q.quotationType === "PER_PARTY" ? "PER_PARTY" : "MONTHLY",
     quotationNo: q.quotationNo,
     quotationDate: q.quotationDate || new Date().toISOString().slice(0, 10),
     dateLabel: q.dateLabel,
