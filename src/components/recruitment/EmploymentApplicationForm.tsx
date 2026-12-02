@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileText, Plus, Save, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { AcsLogo } from "@/components/acs/AcsLogo";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,11 @@ import { DesignationCombobox } from "@/components/recruitment/DesignationCombobo
 import { IdentificationMarkMultiSelect } from "@/components/recruitment/IdentificationMarkMultiSelect";
 import { CandidateDocumentsPanel } from "@/components/recruitment/CandidateDocumentsPanel";
 import { SiteCombobox } from "@/components/recruitment/SiteCombobox";
+import { TermsAndConditionsDialog } from "@/components/recruitment/TermsAndConditionsDialog";
 import { ACS_IDENTIFICATION_MARK_GROUPS } from "@/lib/acs-seed";
 import { useOptionalAcsStore } from "@/lib/acs-store";
-import type { Candidate, CandidateDocuments, CandidateStatus, FamilyMember } from "@/lib/acs-types";
+import { useOptionalAuth } from "@/lib/auth";
+import type { Candidate, CandidateDocuments, CandidateStatus, FamilyMember, UploadedDocumentFile } from "@/lib/acs-types";
 import { isValidEmail } from "@/lib/acs-utils";
 import { getMissingRequiredDocuments } from "@/lib/candidate-documents";
 import { buildEmployeeId, inferDepartmentCode, parseEmployeeId } from "@/lib/employee-id";
@@ -28,7 +30,15 @@ interface EmploymentApplicationFormProps {
 }
 
 const STATUSES: CandidateStatus[] = ["New", "Shortlisted", "Selected", "Rejected"];
-const MARITAL_STATUSES = ["Single", "Married", "Widowed", "Divorced"];
+const GENDER_OPTIONS = [
+  "Male",
+  "Female",
+  "Transgender",
+  "Non-Binary",
+  "Other",
+  "Prefer not to say",
+] as const;
+const MARITAL_STATUSES = ["Single", "Married", "Widowed", "Divorced", "Separated"];
 const EXPERIENCE_OPTIONS = ["Fresher", "Experienced"] as const;
 const PRESET_IDENTIFICATION_MARKS = ACS_IDENTIFICATION_MARK_GROUPS.flatMap((g) => g.marks);
 const QUALIFICATION_OPTIONS = [
@@ -140,6 +150,7 @@ function formatUnitMeasurement(value: string, unit: string): string {
 
 export function EmploymentApplicationForm({ editing, onCancel, onSave }: EmploymentApplicationFormProps) {
   const store = useOptionalAcsStore();
+  const auth = useOptionalAuth();
   const knownSites = store?.data.sites ?? [];
   const [fullName, setFullName] = useState("");
   const [fatherOrHusbandName, setFatherOrHusbandName] = useState("");
@@ -147,6 +158,7 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
   const [permanentAddress, setPermanentAddress] = useState("");
   const [presentAddress, setPresentAddress] = useState("");
   const [sameAsPermanent, setSameAsPermanent] = useState(false);
+  const [gender, setGender] = useState("");
   const [maritalStatus, setMaritalStatus] = useState("");
   const [highestQualification, setHighestQualification] = useState("");
   const [mobile, setMobile] = useState("");
@@ -184,7 +196,10 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
   const [declarationAccepted, setDeclarationAccepted] = useState(false);
   const [declarationDate, setDeclarationDate] = useState("");
   const [declarationPlace, setDeclarationPlace] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [applicantSignature, setApplicantSignature] = useState("");
+  const [uploadingSignature, setUploadingSignature] = useState(false);
   const [resumeName, setResumeName] = useState("");
   const [remarks, setRemarks] = useState("");
   const [documents, setDocuments] = useState<CandidateDocuments>({});
@@ -201,6 +216,7 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
       setSameAsPermanent(
         Boolean(editing.permanentAddress && editing.permanentAddress === editing.presentAddress),
       );
+      setGender(editing.gender ?? "");
       setMaritalStatus(editing.maritalStatus ?? "");
       setHighestQualification(editing.highestQualification ?? "");
       setMobile(editing.mobile.replace(/\D/g, "").slice(-10));
@@ -265,6 +281,7 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
       setDeclarationAccepted(editing.declarationAccepted ?? false);
       setDeclarationDate(editing.declarationDate ?? "");
       setDeclarationPlace(editing.declarationPlace ?? "");
+      setTermsAccepted(editing.termsAccepted ?? false);
       setApplicantSignature(editing.applicantSignature ?? editing.fullName);
       setResumeName(editing.resumeName ?? "");
       setRemarks(editing.remarks ?? "");
@@ -278,6 +295,7 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
       setPermanentAddress("");
       setPresentAddress("");
       setSameAsPermanent(false);
+      setGender("");
       setMaritalStatus("");
       setHighestQualification("");
       setMobile("");
@@ -315,6 +333,7 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
       setDeclarationAccepted(false);
       setDeclarationDate("");
       setDeclarationPlace("");
+      setTermsAccepted(false);
       setApplicantSignature("");
       setResumeName("");
       setRemarks("");
@@ -380,16 +399,16 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
       setError("Please specify the Civil / Defense details when Other is selected.");
       return;
     }
-    if (!location.trim()) {
-      setError("Site / Location is required.");
-      return;
-    }
     if (esiHolder === "Yes" && (!esiNumber.trim() || !uanNumber.trim())) {
       setError("Please provide both ESI No and UAN No when ESI Holder is Yes.");
       return;
     }
     if (!declarationAccepted) {
       setError("Please confirm the declaration before submitting.");
+      return;
+    }
+    if (!termsAccepted) {
+      setError("Please read and accept the Company Terms & Conditions before submitting.");
       return;
     }
 
@@ -434,6 +453,7 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
         dateOfBirth: dateOfBirth.trim(),
         permanentAddress: permanentAddress.trim(),
         presentAddress: (sameAsPermanent ? permanentAddress : presentAddress).trim(),
+        gender,
         maritalStatus,
         highestQualification: highestQualification.trim(),
         mobile: mobile.trim(),
@@ -461,6 +481,8 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
         declarationAccepted,
         declarationDate: declarationDate.trim(),
         declarationPlace: declarationPlace.trim(),
+        termsAccepted,
+        termsAcceptedAt: termsAccepted ? (editing?.termsAcceptedAt || todayIso()) : "",
         applicantSignature: (applicantSignature || fullName).trim(),
         documents,
         resumeName: resumeName || `${fullName.trim().replace(/\s+/g, "_")}_Application.pdf`,
@@ -471,6 +493,54 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
 
     toast.success(editing ? "Employee application updated." : "Employee application registered.");
     onCancel();
+  };
+
+  const handleSignatureImageUpload = async (file: File) => {
+    setUploadingSignature(true);
+    try {
+      let uploaded: UploadedDocumentFile;
+      if (auth?.status === "authenticated") {
+        const formData = new FormData();
+        formData.append("file", file);
+        const remote = await auth.apiRequest<{
+          fileName?: string;
+          fileUrl?: string;
+          mimeType?: string;
+          uploadedAt?: string;
+        }>("/api/admin/candidates/upload-document", {
+          method: "POST",
+          body: formData,
+        });
+        if (!remote?.fileUrl) {
+          throw new Error("Signature upload failed.");
+        }
+        uploaded = {
+          fileName: remote.fileName || file.name,
+          fileUrl: remote.fileUrl,
+          mimeType: remote.mimeType || file.type,
+          uploadedAt: remote.uploadedAt || new Date().toISOString(),
+        };
+      } else {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+          reader.onerror = () => reject(new Error("Could not read signature file."));
+          reader.readAsDataURL(file);
+        });
+        uploaded = {
+          fileName: file.name,
+          fileUrl: dataUrl,
+          mimeType: file.type,
+          uploadedAt: new Date().toISOString(),
+        };
+      }
+      setDocuments((prev) => ({ ...prev, signature: uploaded }));
+      toast.success(`Signature uploaded (${uploaded.fileName}).`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not upload signature.");
+    } finally {
+      setUploadingSignature(false);
+    }
   };
 
   return (
@@ -532,6 +602,19 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
                 value={dateOfBirth}
                 onChange={(e) => setDateOfBirth(e.target.value)}
               />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="emp-gender">Gender</Label>
+              <Select value={gender} onValueChange={setGender}>
+                <SelectTrigger id="emp-gender">
+                  <SelectValue placeholder="Select gender" />
+                </SelectTrigger>
+                <SelectContent>
+                  {GENDER_OPTIONS.map((g) => (
+                    <SelectItem key={g} value={g}>{g}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="emp-marital">Marital Status</Label>
@@ -798,6 +881,9 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
                   }
                 }}
               />
+              <p className="text-[11px] text-muted-foreground">
+                Select from list or type any custom designation manually.
+              </p>
             </div>
             <div className="space-y-1.5 sm:col-span-2 lg:col-span-2">
               <Label htmlFor="emp-id-number">Employee ID (ACS / Dept / Year / Number)</Label>
@@ -914,14 +1000,17 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="emp-site">Site *</Label>
+              <Label htmlFor="emp-site">Site (Optional)</Label>
               <SiteCombobox
                 id="emp-site"
                 value={location}
                 onChange={setLocation}
-                placeholder="Select or enter deployment site"
-                required
+                placeholder="Select, type manually, or leave blank"
+                required={false}
               />
+              <p className="text-[11px] text-muted-foreground">
+                Optional — can also be assigned or changed during site deployment.
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="emp-as">As (Deployed Role)</Label>
@@ -1150,16 +1239,94 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="emp-decl-sig">Applicant Signature / Name</Label>
-                <Input
-                  id="emp-decl-sig"
-                  value={applicantSignature}
-                  onChange={(e) => setApplicantSignature(e.target.value)}
-                  placeholder="Applicant full name / signature"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    id="emp-decl-sig"
+                    value={applicantSignature}
+                    onChange={(e) => setApplicantSignature(e.target.value)}
+                    placeholder="Type manual signature / name"
+                    className="min-w-0 flex-1"
+                  />
+                  <label
+                    aria-label="Upload Signature Image"
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-xs font-medium hover:bg-accent"
+                  >
+                    <Upload className="size-3.5" />
+                    <span>{uploadingSignature ? "..." : documents.signature?.fileUrl ? "Re-up" : "Upload"}</span>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      disabled={uploadingSignature}
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleSignatureImageUpload(f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+                {documents.signature?.fileName && (
+                  <div className="flex items-center justify-between gap-2 rounded border bg-muted/20 px-2 py-1 text-[11px]">
+                    <span className="inline-flex min-w-0 items-center gap-1 truncate text-success">
+                      <CheckCircle2 className="size-3 shrink-0" />
+                      {documents.signature.fileName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDocuments((prev) => {
+                          const next = { ...prev };
+                          delete next.signature;
+                          return next;
+                        })
+                      }
+                      className="text-danger hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </section>
+
+        {/* Full-Width Clickable Terms & Conditions Line + Approval Tickmark */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <Checkbox
+              id="emp-terms-accepted"
+              aria-label="Accept Company Terms & Conditions"
+              checked={termsAccepted}
+              onCheckedChange={(checked) => setTermsAccepted(checked === true)}
+              className="mt-0.5"
+            />
+            <div className="min-w-0 flex-1 text-xs sm:text-sm">
+              <label htmlFor="emp-terms-accepted" className="cursor-pointer font-medium text-foreground">
+                I have read, observed, and agree to the Company Terms &amp; Conditions (Rules &amp; Regulations 1–17).
+              </label>
+              <button
+                type="button"
+                onClick={() => setTermsOpen(true)}
+                className="mt-1 flex w-full items-center gap-1.5 text-left text-xs font-semibold text-primary underline underline-offset-2 hover:text-primary/80 cursor-pointer"
+              >
+                <FileText className="size-3.5 shrink-0" />
+                <span>Click here to read full Terms &amp; Conditions (17 Company Rules &amp; Regulations) →</span>
+              </button>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setTermsOpen(true)}
+            className="shrink-0 gap-1.5 border-primary/40 text-primary hover:bg-primary/10"
+          >
+            <FileText className="size-3.5" />
+            View Terms &amp; Conditions
+          </Button>
+        </div>
 
         {getMissingRequiredDocuments(documents).length > 0 && (
           <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground">
@@ -1192,6 +1359,14 @@ export function EmploymentApplicationForm({ editing, onCancel, onSave }: Employm
         <CandidateDocumentsPanel documents={documents} onChange={setDocuments} />
       </div>
       </div>
+
+      <TermsAndConditionsDialog
+        open={termsOpen}
+        onOpenChange={setTermsOpen}
+        accepted={termsAccepted}
+        onAccept={() => setTermsAccepted(true)}
+        applicantName={fullName}
+      />
     </div>
   );
 }

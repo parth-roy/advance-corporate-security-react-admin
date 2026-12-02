@@ -148,5 +148,6 @@ describe("GlobalButtonTooltip & EmployeeProfileDrawer", () => {
     expect(await screen.findByText(/Full Sleeve Security Shirt/)).toBeInTheDocument();
     expect(screen.getByText(/Attendance Summary \(2 logs/)).toBeInTheDocument();
     expect(screen.getByText("Old ID #4001")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Print Dossier/i })).toBeInTheDocument();
   });
 });

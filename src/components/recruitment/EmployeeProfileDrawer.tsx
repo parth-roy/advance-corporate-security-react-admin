@@ -9,6 +9,7 @@ import {
   Mail,
   Pencil,
   Phone,
+  Printer,
   ShieldCheck,
   Shirt,
   Wallet,
@@ -42,6 +43,8 @@ import type {
 import { formatINR } from "@/lib/acs-utils";
 import { useOptionalAuth } from "@/lib/auth";
 import { CANDIDATE_DOCUMENT_CHECKLIST, hasUploadedFile } from "@/lib/candidate-documents";
+import { printEmployeeDossier } from "@/lib/employee-print";
+import { toast } from "sonner";
 
 const STATUS_BADGE_VARIANT: Record<EmployeeStatus, "success" | "warning" | "danger" | "info"> = {
   ACTIVE: "success",
@@ -593,6 +596,28 @@ export function EmployeeProfileDrawer({
                 >
                   <Pencil className="size-4" />
                   Edit Employee
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  tooltip={`Print ${employee.fullName}'s complete profile, KYC details & saved documents`}
+                  onClick={() => {
+                    void printEmployeeDossier({
+                      employee,
+                      linkedCandidate,
+                      storeCandidates: data.candidates,
+                      uniformIssues,
+                      storeUniformIssues: data.uniformIssues,
+                      ...(auth?.apiRequest ? { apiRequest: auth.apiRequest } : {}),
+                    }).then((ok) => {
+                      if (!ok) {
+                        toast.error("Please allow pop-ups to print the employee dossier.");
+                      }
+                    });
+                  }}
+                >
+                  <Printer className="size-4" />
+                  Print Dossier
                 </Button>
                 <Button variant="outline" onClick={onClose}>
                   Close

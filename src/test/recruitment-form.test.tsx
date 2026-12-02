@@ -26,7 +26,7 @@ describe("EmploymentApplicationForm", () => {
 
     expect(screen.getByText("Application Form for Employment")).toBeInTheDocument();
     expect(screen.getByLabelText("Designation *")).toHaveValue("");
-    expect(screen.getByLabelText("Site *")).toHaveValue("");
+    expect(screen.getByLabelText("Site (Optional)")).toHaveValue("");
     expect(screen.getByLabelText("Experience")).toHaveTextContent("Select experience");
     expect(screen.getByLabelText("Civil / Defense")).toHaveTextContent("Select Civil / Defense");
     expect(screen.getByLabelText("ESI Holder (Y/N)")).toHaveTextContent("Select Yes or No");
@@ -40,13 +40,18 @@ describe("EmploymentApplicationForm", () => {
     fireEvent.change(screen.getByLabelText("Chest"), { target: { value: "36-38" } });
     fireEvent.change(screen.getByLabelText("Designation *"), { target: { value: "Security Guard" } });
     fireEvent.change(screen.getByLabelText("Employee ID Number"), { target: { value: "042" } });
-    fireEvent.change(screen.getByLabelText("Site *"), { target: { value: "TechPark Phase II, Bengaluru" } });
+    fireEvent.change(screen.getByLabelText("Site (Optional)"), { target: { value: "TechPark Phase II, Bengaluru" } });
     fireEvent.change(screen.getByLabelText("Family member 1 name"), { target: { value: "Sunita Devi" } });
     fireEvent.change(screen.getByLabelText("Family member 1 relation"), { target: { value: "Spouse" } });
     fireEvent.change(screen.getByLabelText("Place"), { target: { value: "Kolkata" } });
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /I hereby declare that the above-mentioned information/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Accept Company Terms & Conditions/i,
       }),
     );
     fireEvent.click(
@@ -128,6 +133,7 @@ describe("EmploymentApplicationForm", () => {
           location: "TechPark Phase II, Bengaluru",
           experience: "Experienced",
           declarationAccepted: true,
+          termsAccepted: true,
           applicationDate: "2026-11-26",
           status: "New",
           resumeName: "",
@@ -167,10 +173,15 @@ describe("EmploymentApplicationForm", () => {
 
     fireEvent.change(screen.getByLabelText("Full Name *"), { target: { value: "Rohan Sharma" } });
     fireEvent.change(screen.getByLabelText("Mobile Number *"), { target: { value: "9876543210" } });
-    fireEvent.change(screen.getByLabelText("Site *"), { target: { value: "Corporate Park, Pune" } });
+    fireEvent.change(screen.getByLabelText("Site (Optional)"), { target: { value: "Corporate Park, Pune" } });
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /I hereby declare that the above-mentioned information/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Accept Company Terms & Conditions/i,
       }),
     );
     fireEvent.click(
@@ -195,10 +206,15 @@ describe("EmploymentApplicationForm", () => {
     fireEvent.change(screen.getByLabelText("Full Name *"), { target: { value: "Vikram Singh" } });
     fireEvent.change(screen.getByLabelText("Mobile Number *"), { target: { value: "9876543210" } });
     fireEvent.change(screen.getByLabelText("Designation *"), { target: { value: "Armed Guard" } });
-    fireEvent.change(screen.getByLabelText("Site *"), { target: { value: "Bank Vault, Jaipur" } });
+    fireEvent.change(screen.getByLabelText("Site (Optional)"), { target: { value: "Bank Vault, Jaipur" } });
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /I hereby declare that the above-mentioned information/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Accept Company Terms & Conditions/i,
       }),
     );
 
@@ -253,10 +269,15 @@ describe("EmploymentApplicationForm", () => {
     fireEvent.change(screen.getByLabelText("Full Name *"), { target: { value: "Manoj Tiwari" } });
     fireEvent.change(screen.getByLabelText("Mobile Number *"), { target: { value: "9876543210" } });
     fireEvent.change(screen.getByLabelText("Designation *"), { target: { value: "Security Guard" } });
-    fireEvent.change(screen.getByLabelText("Site *"), { target: { value: "Metro Depot, Delhi" } });
+    fireEvent.change(screen.getByLabelText("Site (Optional)"), { target: { value: "Metro Depot, Delhi" } });
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /I hereby declare that the above-mentioned information/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Accept Company Terms & Conditions/i,
       }),
     );
 
@@ -297,5 +318,61 @@ describe("EmploymentApplicationForm", () => {
     expect(savedPayload.identificationMark).toBe(
       "Mole on right cheek, Cut scar on forehead, Burn mark near ankle",
     );
+  });
+
+  it("opens Terms & Conditions modal, supports optional Site, Gender selection, manual ESI/PF, and blocks save until Terms are accepted", () => {
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+
+    render(<EmploymentApplicationForm editing={null} onSave={onSave} onCancel={onCancel} />);
+
+    fireEvent.change(screen.getByLabelText("Full Name *"), { target: { value: "Suman Roy" } });
+    fireEvent.change(screen.getByLabelText("Mobile Number *"), { target: { value: "9876500001" } });
+    fireEvent.change(screen.getByLabelText("Designation *"), { target: { value: "Control Room Operator" } });
+
+    // Select Gender = Transgender (keeping Marital Status clean)
+    fireEvent.click(screen.getByLabelText("Gender"));
+    fireEvent.click(screen.getByRole("option", { name: "Transgender" }));
+
+    // Enter Previous ESI / PF via Manual Entry button
+    fireEvent.click(screen.getByRole("button", { name: "Manual Entry for Previous ESI / PF" }));
+    fireEvent.change(screen.getByLabelText("Previous ESI Number"), { target: { value: "3199988877" } });
+    fireEvent.change(screen.getByLabelText("Previous PF / UAN Number"), { target: { value: "100999888777" } });
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /I hereby declare that the above-mentioned information/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Allow saving with pending required documents/i,
+      }),
+    );
+
+    // Submitting without accepting Terms & Conditions shows clear validation message
+    fireEvent.click(screen.getByRole("button", { name: "Submit Employment Application" }));
+    expect(
+      screen.getByText("Please read and accept the Company Terms & Conditions before submitting."),
+    ).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+
+    // Open Terms & Conditions modal, verify Rules 1..17 verbatim, and accept
+    fireEvent.click(screen.getByRole("button", { name: /View Terms & Conditions/i }));
+    expect(screen.getByText(/I will liable to accept the company Rules and Regulations/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\. I agree that, the company can send me a posting anywhere/i)).toBeInTheDocument();
+    expect(screen.getByText(/17\. I agree that, none of manpower/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Accept & Close/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit Employment Application" }));
+
+    // Succeeds even with empty Site (Optional)
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const payload = onSave.mock.calls[0]?.[0];
+    expect(payload.location).toBe("");
+    expect(payload.gender).toBe("Transgender");
+    expect(payload.termsAccepted).toBe(true);
+    expect(payload.documents?.previousEsiPf?.esiNumber).toBe("3199988877");
+    expect(payload.documents?.previousEsiPf?.pfNumber).toBe("100999888777");
   });
 });

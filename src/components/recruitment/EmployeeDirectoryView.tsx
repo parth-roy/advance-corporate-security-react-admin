@@ -6,6 +6,7 @@ import {
   Eye,
   Landmark,
   Pencil,
+  Printer,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -47,6 +48,8 @@ import { DesignationCombobox } from "@/components/recruitment/DesignationCombobo
 import { EmployeeProfileDrawer } from "@/components/recruitment/EmployeeProfileDrawer";
 import { SiteCombobox } from "@/components/recruitment/SiteCombobox";
 import { type PaginatedEmployeesResult, useAcsStore } from "@/lib/acs-store";
+import { useOptionalAuth } from "@/lib/auth";
+import { printEmployeeDossier } from "@/lib/employee-print";
 import type {
   EmployeeRateType,
   EmployeeRecord,
@@ -153,6 +156,7 @@ export function EmployeeDirectoryView() {
     deleteEmployee,
     previewNextEmployeeCode,
   } = useAcsStore();
+  const auth = useOptionalAuth();
 
   const [search, setSearch] = useState("");
   const [siteFilter, setSiteFilter] = useState("All");
@@ -547,6 +551,26 @@ export function EmployeeDirectoryView() {
                           onClick={() => setViewing(emp)}
                         >
                           <Eye className="size-4 text-primary" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Print profile and documents for ${emp.fullName}`}
+                          tooltip={`Print industry-grade Personnel Dossier & all saved documents for ${emp.fullName}`}
+                          onClick={() => {
+                            void printEmployeeDossier({
+                              employee: emp,
+                              storeCandidates: data.candidates,
+                              storeUniformIssues: data.uniformIssues,
+                              ...(auth?.apiRequest ? { apiRequest: auth.apiRequest } : {}),
+                            }).then((ok) => {
+                              if (!ok) {
+                                toast.error("Please allow pop-ups to print the employee dossier.");
+                              }
+                            });
+                          }}
+                        >
+                          <Printer className="size-4 text-foreground" />
                         </Button>
                         <Button
                           size="icon"

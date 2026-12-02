@@ -61,6 +61,7 @@ export interface EmployeeRecord {
   dateOfBirth?: string;
   permanentAddress?: string;
   presentAddress?: string;
+  gender?: string;
   maritalStatus?: string;
   highestQualification?: string;
   mobile: string;
@@ -76,6 +77,9 @@ export interface EmployeeRecord {
   nomineeName?: string;
   familyMembers?: FamilyMember[];
   documents?: CandidateDocuments;
+  termsAccepted?: boolean;
+  termsAcceptedAt?: string;
+  applicantSignature?: string;
   remarks?: string;
   status: EmployeeStatus;
   exitDate?: string;
@@ -117,6 +121,7 @@ export interface AcademicQualificationDocs {
 export interface PreviousEsiPfDocument extends UploadedDocumentFile {
   esiNumber?: string;
   pfNumber?: string;
+  remarks?: string;
 }
 
 export interface CandidateDocuments {
@@ -132,9 +137,11 @@ export interface CandidateDocuments {
   previousEsiPf?: Partial<UploadedDocumentFile> & {
     esiNumber?: string;
     pfNumber?: string;
+    remarks?: string;
   };
   previousExperienceProof?: UploadedDocumentFile;
   otherDocument?: UploadedDocumentFile;
+  signature?: UploadedDocumentFile;
 }
 
 export interface Candidate {
@@ -148,6 +155,7 @@ export interface Candidate {
   dateOfBirth?: string;
   permanentAddress?: string;
   presentAddress?: string;
+  gender?: string;
   maritalStatus?: string;
   highestQualification?: string;
   mobile: string;
@@ -175,6 +183,8 @@ export interface Candidate {
   declarationAccepted?: boolean;
   declarationDate?: string;
   declarationPlace?: string;
+  termsAccepted?: boolean;
+  termsAcceptedAt?: string;
   applicantSignature?: string;
   documents?: CandidateDocuments;
   resumeName: string;

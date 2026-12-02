@@ -280,5 +280,35 @@ describe("Site-wise Attendance hub, drill-down, date-wise marking, and register 
     fireEvent.click(registerTab);
     expect(await screen.findByText(/UNIT: MSME Tool & Training Center/i)).toBeInTheDocument();
     expect(screen.getAllByText("P/P").length).toBeGreaterThan(0);
+
+    // Verify clean table-only Print/PDF and Blank Format PDF popups (2026-11 has 30 days)
+    let capturedHtml = "";
+    const openSpy = vi.spyOn(window, "open").mockImplementation(
+      () =>
+        ({
+          document: {
+            open: vi.fn(),
+            write: (html: string) => {
+              capturedHtml = html;
+            },
+            close: vi.fn(),
+          },
+          print: vi.fn(),
+        }) as unknown as Window,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Print \/ PDF/i }));
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(capturedHtml).toContain("SITE: MSME Tool &amp; Training Center");
+    expect(capturedHtml).toContain("Vijay Kumar Shukla");
+    expect(capturedHtml).toContain("Days in Month: <b>30</b>");
+
+    capturedHtml = "";
+    fireEvent.click(screen.getByRole("button", { name: /Blank Format PDF/i }));
+    expect(openSpy).toHaveBeenCalledTimes(2);
+    expect(capturedHtml).toContain("Blank Printable Format");
+    expect(capturedHtml).toContain("SITE: MSME Tool &amp; Training Center");
+    expect(capturedHtml).not.toContain("Vijay Kumar Shukla");
+    expect(capturedHtml).toContain("24 Blank");
   });
 });

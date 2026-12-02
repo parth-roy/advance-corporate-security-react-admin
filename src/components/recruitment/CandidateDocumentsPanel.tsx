@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { CheckCircle2, ChevronDown, ChevronRight, Eye, FileCheck2, Trash2, Upload } from "lucide-react";
+import { Camera, CheckCircle2, ChevronDown, ChevronRight, Eye, FileCheck2, Keyboard, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { CameraCaptureDialog } from "@/components/recruitment/CameraCaptureDialog";
 import { DocumentPreviewDialog } from "@/components/recruitment/DocumentPreviewDialog";
 import type { AcademicLevel, CandidateDocuments, UploadedDocumentFile } from "@/lib/acs-types";
 import { useOptionalAuth } from "@/lib/auth";
@@ -51,6 +52,7 @@ export function CandidateDocumentsPanel({
   const [expandedKey, setExpandedKey] = useState<DocumentChecklistKey | null>("academicQualification");
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   const missingRequired = getMissingRequiredDocuments(documents);
   const uploadedRequiredCount = REQUIRED_DOCUMENT_COUNT - missingRequired.length;
@@ -146,6 +148,7 @@ export function CandidateDocumentsPanel({
         previousEsiPf: {
           esiNumber: documents.previousEsiPf?.esiNumber ?? "",
           pfNumber: documents.previousEsiPf?.pfNumber ?? "",
+          remarks: documents.previousEsiPf?.remarks ?? "",
         },
       });
       return;
@@ -197,7 +200,8 @@ export function CandidateDocumentsPanel({
             meta.key === "previousEsiPf" &&
             Boolean(
               documents.previousEsiPf?.esiNumber?.trim() ||
-                documents.previousEsiPf?.pfNumber?.trim(),
+                documents.previousEsiPf?.pfNumber?.trim() ||
+                documents.previousEsiPf?.remarks?.trim(),
             );
 
           return (
@@ -240,6 +244,32 @@ export function CandidateDocumentsPanel({
 
                 {meta.key !== "academicQualification" && (
                   <div className="flex flex-wrap items-center justify-end gap-1.5 pl-5">
+                    {meta.key === "colorPhoto" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-label="Capture live Color Photo"
+                        className="h-7 gap-1 px-2 text-[11px] border-primary/40 text-primary hover:bg-primary/5"
+                        onClick={() => setCameraOpen(true)}
+                      >
+                        <Camera className="size-3" />
+                        Camera
+                      </Button>
+                    )}
+                    {meta.key === "previousEsiPf" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={hasPrevEsiNums || isExpanded ? "secondary" : "outline"}
+                        aria-label="Manual Entry for Previous ESI / PF"
+                        className="h-7 gap-1 px-2 text-[11px]"
+                        onClick={() => setExpandedKey(isExpanded ? null : "previousEsiPf")}
+                      >
+                        <Keyboard className="size-3" />
+                        Manual Entry
+                      </Button>
+                    )}
                     <label
                       aria-label={`Upload ${meta.label}`}
                       className="inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-input bg-background px-2.5 text-[11px] font-medium hover:bg-accent"
@@ -279,6 +309,9 @@ export function CandidateDocumentsPanel({
                               ? [
                                   { label: "Previous ESI No", value: documents.previousEsiPf?.esiNumber || "—" },
                                   { label: "Previous PF / UAN No", value: documents.previousEsiPf?.pfNumber || "—" },
+                                  ...(documents.previousEsiPf?.remarks
+                                    ? [{ label: "Notes", value: documents.previousEsiPf.remarks }]
+                                    : []),
                                 ]
                               : [],
                         })
@@ -389,7 +422,7 @@ export function CandidateDocumentsPanel({
                               },
                             })
                           }
-                          placeholder="Optional ESI No."
+                          placeholder="Enter previous ESI No."
                           className="h-8 text-xs"
                         />
                       </div>
@@ -407,7 +440,27 @@ export function CandidateDocumentsPanel({
                               },
                             })
                           }
-                          placeholder="Optional PF / UAN No."
+                          placeholder="Enter previous PF / UAN No."
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1 sm:col-span-2">
+                        <Label htmlFor="doc-prev-esi-remarks" className="text-[11px]">
+                          Manual Employer / Membership Details (Optional)
+                        </Label>
+                        <Input
+                          id="doc-prev-esi-remarks"
+                          value={documents.previousEsiPf?.remarks ?? ""}
+                          onChange={(e) =>
+                            onChange({
+                              ...documents,
+                              previousEsiPf: {
+                                ...(documents.previousEsiPf ?? {}),
+                                remarks: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder="e.g. Previous company name, exit date, dispensary..."
                           className="h-8 text-xs"
                         />
                       </div>
@@ -439,6 +492,12 @@ export function CandidateDocumentsPanel({
           );
         })}
       </div>
+
+      <CameraCaptureDialog
+        open={cameraOpen}
+        onOpenChange={setCameraOpen}
+        onCapture={(file) => handleFileUpload("colorPhoto", file)}
+      />
 
       <DocumentPreviewDialog
         open={Boolean(previewTarget)}

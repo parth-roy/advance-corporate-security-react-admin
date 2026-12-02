@@ -378,7 +378,9 @@ function RecruitmentPage() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{cand.mobile}</TableCell>
                     <TableCell className="text-foreground">{cand.position}</TableCell>
-                    <TableCell className="max-w-[180px] truncate text-muted-foreground">{cand.location}</TableCell>
+                    <TableCell className="max-w-[180px] truncate text-muted-foreground">
+                      {cand.location || <span className="italic opacity-70">Unassigned</span>}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{cand.experience}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{cand.applicationDate}</TableCell>
                     <TableCell>

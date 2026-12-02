@@ -92,6 +92,8 @@ describe("Employee Document Checklist, Preview, and Full-Screen Profile View", (
 
     expect(await screen.findByText("Employee Documents")).toBeInTheDocument();
     expect(screen.getByText("0 / 9 Required")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Capture live Color Photo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Manual Entry for Previous ESI / PF" })).toBeInTheDocument();
     expect(screen.getByText("Aadhar Card")).toBeInTheDocument();
     expect(screen.getByText("Authorized by Local Councillor / MLA")).toBeInTheDocument();
     expect(screen.getByText("10th")).toBeInTheDocument();
@@ -102,10 +104,15 @@ describe("Employee Document Checklist, Preview, and Full-Screen Profile View", (
     fireEvent.change(screen.getByLabelText("Full Name *"), { target: { value: "Suresh Sen" } });
     fireEvent.change(screen.getByLabelText("Mobile Number *"), { target: { value: "9876543210" } });
     fireEvent.change(screen.getByLabelText("Designation *"), { target: { value: "Security Guard" } });
-    fireEvent.change(screen.getByLabelText("Site *"), { target: { value: "BHEL Complex" } });
+    fireEvent.change(screen.getByLabelText("Site (Optional)"), { target: { value: "BHEL Complex" } });
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /I hereby declare that the above-mentioned information/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Accept Company Terms & Conditions/i,
       }),
     );
 

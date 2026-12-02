@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Download, Printer } from "lucide-react";
+import { Download, FileSpreadsheet, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/acs/StatusBadge";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +37,205 @@ function formatCellCode(rec: AttendanceRecord | undefined): string {
     return String(rec.shiftFraction);
   }
   return statusToCode(rec.status);
+}
+
+function escapePrintHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function openMusterPrintWindow(options: {
+  siteName: string;
+  yearMonth: string;
+  monthLabel: string;
+  days: number[];
+  blank: boolean;
+  musterApproval?: SiteMusterApproval | null;
+  rows: {
+    sl: number;
+    designation: string;
+    employeeName: string;
+    employeeId?: string;
+    dayCodes: string[];
+    normalDuty: number;
+    extraDuty: number;
+    nhDays: number;
+    otHours: number;
+    totalDuty: number;
+  }[];
+  grandTotals: {
+    normal: number;
+    extra: number;
+    nhDays: number;
+    otHours: number;
+    total: number;
+  };
+}): boolean {
+  if (typeof window === "undefined") return false;
+  const popup = window.open("", "_blank", "width=1200,height=850");
+  if (!popup) return false;
+
+  const { siteName, yearMonth, monthLabel, days, blank, musterApproval, rows, grandTotals } = options;
+  const dayHeadersHtml = days.map((d) => `<th class="day-col">${d}</th>`).join("");
+  const blankRowCount = 24;
+
+  const bodyRowsHtml = blank
+    ? Array.from({ length: blankRowCount }, () => {
+        const emptyDays = days.map(() => `<td class="day-cell">&nbsp;</td>`).join("");
+        return `<tr>
+          <td class="sl-col">&nbsp;</td>
+          <td class="rank-col">&nbsp;</td>
+          <td class="name-col">&nbsp;</td>
+          ${emptyDays}
+          <td class="sum-col">&nbsp;</td>
+          <td class="sum-col">&nbsp;</td>
+          <td class="sum-col">&nbsp;</td>
+          <td class="sum-col">&nbsp;</td>
+          <td class="sum-col">&nbsp;</td>
+        </tr>`;
+      }).join("")
+    : rows
+        .map((r) => {
+          const dayCells = r.dayCodes
+            .map((code) => {
+              const cls =
+                code === "P"
+                  ? "c-p"
+                  : code === "P/P"
+                    ? "c-pp"
+                    : code === "NH"
+                      ? "c-nh"
+                      : code === "A"
+                        ? "c-a"
+                        : code === "H" || code === "L"
+                          ? "c-hl"
+                          : "";
+              return `<td class="day-cell ${cls}">${escapePrintHtml(code || "")}</td>`;
+            })
+            .join("");
+          return `<tr>
+            <td class="sl-col">${r.sl}</td>
+            <td class="rank-col">${escapePrintHtml(r.designation)}</td>
+            <td class="name-col"><b>${escapePrintHtml(r.employeeName)}</b>${r.employeeId ? `<div class="emp-id">${escapePrintHtml(r.employeeId)}</div>` : ""}</td>
+            ${dayCells}
+            <td class="sum-col">${r.normalDuty}</td>
+            <td class="sum-col">${r.extraDuty}</td>
+            <td class="sum-col">${r.nhDays}</td>
+            <td class="sum-col">${r.otHours}</td>
+            <td class="sum-col"><b>${r.totalDuty}</b></td>
+          </tr>`;
+        })
+        .join("");
+
+  const footerRowHtml = blank
+    ? `<tr class="tfoot-row">
+        <td colspan="3" style="text-align:right;font-weight:700;">Total Attendance</td>
+        <td colspan="${days.length}" style="text-align:center;color:#64748b;">${escapePrintHtml(monthLabel)} (${days.length} Days Blank Format)</td>
+        <td class="sum-col">&nbsp;</td>
+        <td class="sum-col">&nbsp;</td>
+        <td class="sum-col">&nbsp;</td>
+        <td class="sum-col">&nbsp;</td>
+        <td class="sum-col">&nbsp;</td>
+      </tr>`
+    : `<tr class="tfoot-row">
+        <td colspan="3" style="text-align:right;font-weight:700;">Total Attendance (${rows.length} Personnel)</td>
+        <td colspan="${days.length}" style="text-align:center;color:#475569;">${escapePrintHtml(monthLabel)} · Grand Duty Summary</td>
+        <td class="sum-col"><b>${grandTotals.normal}</b></td>
+        <td class="sum-col"><b>${grandTotals.extra}</b></td>
+        <td class="sum-col"><b>${grandTotals.nhDays}</b></td>
+        <td class="sum-col"><b>${grandTotals.otHours}</b></td>
+        <td class="sum-col"><b>${grandTotals.total}</b></td>
+      </tr>`;
+
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${escapePrintHtml(siteName)} — ${escapePrintHtml(monthLabel)} (${blank ? "Blank Format" : "Muster Register"})</title>
+  <style>
+    @page { size: auto; margin: 6mm 7mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; background: #fff; font-size: 9px; }
+    .hdr { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1F497D; padding-bottom: 5px; margin-bottom: 7px; }
+    .hdr-title { font-size: 10px; font-weight: 700; color: #1F497D; letter-spacing: 0.04em; text-transform: uppercase; }
+    .hdr-site { font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+    .hdr-sub { font-size: 8.5px; color: #475569; margin-top: 2px; }
+    .hdr-right { text-align: right; font-size: 9px; color: #334155; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { border: 1px solid #94a3b8; padding: 2.5px 1.5px; text-align: center; vertical-align: middle; overflow: hidden; word-wrap: break-word; }
+    th { background: #eef2f7; font-weight: 700; color: #0f172a; font-size: 8px; }
+    .sl-col { width: 22px; }
+    .rank-col { width: 64px; text-align: left; padding-left: 3px; font-size: 8px; }
+    .name-col { width: 108px; text-align: left; padding-left: 3px; font-size: 8px; }
+    .emp-id { font-size: 7px; color: #64748b; font-family: monospace; }
+    .day-col, .day-cell { font-size: 7.5px; padding: 2px 0.5px; }
+    .day-cell { height: ${blank ? "19px" : "18px"}; }
+    .sum-col { width: 32px; font-size: 8px; }
+    .c-p { background: #ecfdf5; color: #047857; font-weight: 700; }
+    .c-pp { background: #eff6ff; color: #1d4ed8; font-weight: 700; }
+    .c-nh { background: #eef2ff; color: #4338ca; font-weight: 700; }
+    .c-a { background: #fef2f2; color: #b91c1c; font-weight: 700; }
+    .c-hl { background: #fffbeb; color: #b45309; font-weight: 700; }
+    .tfoot-row td { background: #f1f5f9; font-size: 8.5px; padding: 4px 2px; }
+    .ftr { margin-top: 10px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 8.5px; color: #475569; }
+    .sig-line { min-width: 170px; border-top: 1px solid #64748b; padding-top: 3px; text-align: center; margin-top: 22px; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <div class="hdr-title">Advance Corporate Security — Monthly Muster Roll Sheet${blank ? " (Blank Printable Format)" : ""}</div>
+      <div class="hdr-site">SITE: ${escapePrintHtml(siteName)} &nbsp;|&nbsp; MONTH: ${escapePrintHtml(monthLabel)} (${escapePrintHtml(yearMonth)})</div>
+      <div class="hdr-sub">Codes: P = Normal (1) · P/P = Double Duty (1+1) · NH = National Holiday (1) · H = Half Day (0.5) · A = Absent · L = Leave · WO = Off</div>
+    </div>
+    <div class="hdr-right">
+      <div>Days in Month: <b>${days.length}</b></div>
+      ${
+        !blank && musterApproval?.verifiedByName
+          ? `<div>Verified: ${escapePrintHtml(musterApproval.verifiedByName)} (${escapePrintHtml(musterApproval.verificationStatus)})</div>`
+          : `<div>Rows: ${blank ? `${blankRowCount} Blank` : rows.length}</div>`
+      }
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th class="sl-col">Sl</th>
+        <th class="rank-col">Rank</th>
+        <th class="name-col">Employee Name</th>
+        ${dayHeadersHtml}
+        <th class="sum-col">Normal</th>
+        <th class="sum-col">Extra</th>
+        <th class="sum-col">NH</th>
+        <th class="sum-col">OT Hrs</th>
+        <th class="sum-col">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${bodyRowsHtml}
+    </tbody>
+    <tfoot>
+      ${footerRowHtml}
+    </tfoot>
+  </table>
+
+  <div class="ftr">
+    <div class="sig-line">Site Supervisor / Field Officer Signature</div>
+    <div class="sig-line">Client Authorized Signatory &amp; Stamp</div>
+  </div>
+
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };</script>
+</body>
+</html>`;
+
+  popup.document.open();
+  popup.document.write(html);
+  popup.document.close();
+  return true;
 }
 
 export function MonthlyRegisterGrid({
@@ -187,9 +386,57 @@ export function MonthlyRegisterGrid({
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => window.print()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const ok = openMusterPrintWindow({
+                siteName,
+                yearMonth,
+                monthLabel: formatMonthLabel(yearMonth),
+                days,
+                blank: false,
+                musterApproval: musterApproval ?? null,
+                rows: employeeRows.map((row, idx) => ({
+                  sl: idx + 1,
+                  designation: row.emp.designation,
+                  employeeName: row.emp.employeeName,
+                  ...(row.emp.employeeId ? { employeeId: row.emp.employeeId } : {}),
+                  dayCodes: row.dayRecords.map((d) => formatCellCode(d.rec)),
+                  normalDuty: row.normalDuty,
+                  extraDuty: row.extraDuty,
+                  nhDays: row.nhDays,
+                  otHours: row.otHours,
+                  totalDuty: row.totalDuty,
+                })),
+                grandTotals,
+              });
+              if (!ok) toast.error("Please allow pop-ups to print or save PDF.");
+            }}
+          >
             <Printer className="size-4" />
             Print / PDF
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const ok = openMusterPrintWindow({
+                siteName,
+                yearMonth,
+                monthLabel: formatMonthLabel(yearMonth),
+                days,
+                blank: true,
+                rows: [],
+                grandTotals: { normal: 0, extra: 0, nhDays: 0, otHours: 0, total: 0 },
+              });
+              if (!ok) toast.error("Please allow pop-ups to download/print the blank muster format.");
+            }}
+          >
+            <FileSpreadsheet className="size-4" />
+            Blank Format PDF
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={handleExportRegister}>
             <Download className="size-4" />
