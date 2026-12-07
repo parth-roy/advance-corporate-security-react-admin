@@ -48,6 +48,7 @@ import {
   quotationRecordToBreakdownDraft,
   type BreakdownQuotationDraft,
 } from "@/components/quotations/BreakdownQuotationPreview";
+import { TopMetaFieldsEditor } from "@/components/quotations/TopMetaFieldsEditor";
 import { useAcsStore } from "@/lib/acs-store";
 import type {
   QuotationBreakdownRow,
@@ -56,6 +57,14 @@ import type {
   QuotationStatus,
 } from "@/lib/acs-types";
 import { getApiBaseUrl, useOptionalAuth } from "@/lib/auth";
+import {
+  applyCorePatchToMetaFields,
+  buildDefaultMetaFields,
+  getMetaRecipientFallback,
+  syncDraftWithMetaFields,
+  UNIVERSAL_HEAD_OFFICE_ADDRESS,
+  UNIVERSAL_HEAD_OFFICE_CONTACT,
+} from "@/lib/quotation-meta";
 
 const STATUS_BADGE: Record<QuotationStatus, "neutral" | "info" | "success" | "danger"> = {
   DRAFT: "neutral",
@@ -81,7 +90,7 @@ function formatInrInt(n: number): string {
 
 function createDefaultSecurityGuardDraft(quotationNo = ""): BreakdownQuotationDraft {
   const today = new Date().toISOString().slice(0, 10);
-  return {
+  const base: BreakdownQuotationDraft = {
     quotationType: "SECURITY_GUARD",
     quotationNo,
     quotationDate: today,
@@ -137,11 +146,15 @@ function createDefaultSecurityGuardDraft(quotationNo = ""): BreakdownQuotationDr
     status: "DRAFT",
     notes: "",
   };
+  return {
+    ...base,
+    metaFields: buildDefaultMetaFields("SECURITY_GUARD", base),
+  };
 }
 
 function createDefaultPerDayDraft(quotationNo = ""): BreakdownQuotationDraft {
   const today = new Date().toISOString().slice(0, 10);
-  return {
+  const base: BreakdownQuotationDraft = {
     quotationType: "PER_DAY",
     quotationNo,
     quotationDate: today,
@@ -192,6 +205,10 @@ function createDefaultPerDayDraft(quotationNo = ""): BreakdownQuotationDraft {
     signatoryLine: "Jai Gopal Roy | Proprietor / Authorized Signatory",
     status: "DRAFT",
     notes: "",
+  };
+  return {
+    ...base,
+    metaFields: buildDefaultMetaFields("PER_DAY", base),
   };
 }
 
@@ -321,17 +338,24 @@ export function BreakdownQuotationBuilder({
     if (!site) return;
     const clientName = site.clientName || site.siteName;
     const addr = site.billToAddress || site.shipToAddress || "";
-    setDraft((prev) => ({
-      ...prev,
-      siteId: site.id,
-      siteName: prev.quotationType === "PER_DAY" ? addr || site.siteName : site.siteName,
-      toName: clientName,
-      address: addr || prev.address,
-      introText:
-        prev.quotationType === "PER_DAY"
-          ? `Advance Corporate Security (ACS) is pleased to submit this quotation to ${clientName} for ${prev.roleColumns.map((c) => c.replace(/\s+/g, " ")).join(" and ")} services.`
-          : prev.introText,
-    }));
+    setDraft((prev) =>
+      applyCorePatchToMetaFields(
+        {
+          ...prev,
+          siteId: site.id,
+          introText:
+            prev.quotationType === "PER_DAY"
+              ? `Advance Corporate Security (ACS) is pleased to submit this quotation to ${clientName} for ${prev.roleColumns.map((c) => c.replace(/\s+/g, " ")).join(" and ")} services.`
+              : prev.introText,
+        },
+        variant,
+        {
+          siteName: prev.quotationType === "PER_DAY" ? addr || site.siteName : site.siteName,
+          toName: clientName,
+          address: addr || prev.address,
+        }
+      )
+    );
   };
 
   // Security Guard 1-Click Recalculate
@@ -568,7 +592,7 @@ export function BreakdownQuotationBuilder({
     titleLine1: d.titleLine1.trim() || "MANPOWER SUPPLY QUOTATION",
     titleLine2: d.titleLine2.trim() || "QUOTATION",
     servicesHeadline: d.servicesHeadline.trim(),
-    toName: d.toName.trim(),
+    toName: getMetaRecipientFallback(d),
     siteId: d.siteId || null,
     siteName: d.siteName.trim() || (isSecurityGuard ? d.workType.trim() || "Security Guard" : ""),
     address: d.address.trim(),
@@ -578,6 +602,7 @@ export function BreakdownQuotationBuilder({
     workType: d.workType.trim(),
     dutyBasis: d.dutyBasis.trim(),
     baseDuty: d.baseDuty.trim(),
+    metaFields: d.metaFields ?? [],
     salutation: d.salutation.trim(),
     introText: d.introText.trim(),
     rateItems: [],
@@ -603,12 +628,8 @@ export function BreakdownQuotationBuilder({
   });
 
   const handleSave = async () => {
-    if (!draft.toName.trim()) {
-      toast.error("Please enter the recipient / client name (TO).");
-      return;
-    }
-    if (!isSecurityGuard && !draft.siteName.trim()) {
-      toast.error("Please enter the site / location.");
+    if (!getMetaRecipientFallback(draft)) {
+      toast.error("Please enter the recipient / client name in the top metadata fields.");
       return;
     }
     if (draft.breakdownRows.filter((r) => r.particulars.trim()).length === 0) {
@@ -823,32 +844,18 @@ export function BreakdownQuotationBuilder({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label className="text-xs">Quotation No.</Label>
-                <Input
-                  value={draft.quotationNo}
-                  onChange={(e) => setDraft((p) => ({ ...p, quotationNo: e.target.value.toUpperCase() }))}
-                  placeholder="ACS/QTN/WB/..."
-                  className="h-8 text-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Quotation Date</Label>
+                <Label className="text-xs">Quotation Date Picker</Label>
                 <Input
                   type="date"
                   value={draft.quotationDate}
                   onChange={(e) => {
                     const iso = e.target.value;
-                    setDraft((p) => ({ ...p, quotationDate: iso, dateLabel: formatQuotationDateLabel(iso) }));
+                    setDraft((p) =>
+                      applyCorePatchToMetaFields({ ...p, quotationDate: iso }, variant, {
+                        dateLabel: formatQuotationDateLabel(iso),
+                      })
+                    );
                   }}
-                  className="h-8 text-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Display Date Text</Label>
-                <Input
-                  value={draft.dateLabel}
-                  onChange={(e) => setDraft((p) => ({ ...p, dateLabel: e.target.value }))}
-                  placeholder="24 November 2026"
                   className="h-8 text-xs"
                 />
               </div>
@@ -882,97 +889,13 @@ export function BreakdownQuotationBuilder({
 
             <Separator />
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label className="text-xs">TO (Client / Company) *</Label>
-                <Input
-                  value={draft.toName}
-                  onChange={(e) => setDraft((p) => ({ ...p, toName: e.target.value }))}
-                  placeholder={isSecurityGuard ? "e.g., Mr. Biswajit Mondal" : "e.g., Henfruit Proteins PVT. LTD."}
-                  className="h-8 text-xs"
-                />
-              </div>
-
-              {isSecurityGuard ? (
-                <>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Email</Label>
-                    <Input
-                      value={draft.email}
-                      onChange={(e) => setDraft((p) => ({ ...p, email: e.target.value }))}
-                      placeholder="client@example.com"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Work Type</Label>
-                    <Input
-                      value={draft.workType}
-                      onChange={(e) => setDraft((p) => ({ ...p, workType: e.target.value }))}
-                      placeholder="Security Guard"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Duty Basis</Label>
-                    <Input
-                      value={draft.dutyBasis}
-                      onChange={(e) => setDraft((p) => ({ ...p, dutyBasis: e.target.value }))}
-                      placeholder="08 hours/day | 26 days/month"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Site / Location *</Label>
-                    <Input
-                      value={draft.siteName}
-                      onChange={(e) => setDraft((p) => ({ ...p, siteName: e.target.value }))}
-                      placeholder="Village, District, State - PIN"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Kind Attn.</Label>
-                    <Input
-                      value={draft.contactPerson}
-                      onChange={(e) => setDraft((p) => ({ ...p, contactPerson: e.target.value }))}
-                      placeholder="e.g., Joginder Kumar"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Mobile</Label>
-                    <Input
-                      value={draft.mobile}
-                      onChange={(e) => setDraft((p) => ({ ...p, mobile: e.target.value }))}
-                      placeholder="Mobile number"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Duty Basis</Label>
-                    <Input
-                      value={draft.dutyBasis}
-                      onChange={(e) => setDraft((p) => ({ ...p, dutyBasis: e.target.value }))}
-                      placeholder="Per day / per head"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Base Duty</Label>
-                    <Input
-                      value={draft.baseDuty}
-                      onChange={(e) => setDraft((p) => ({ ...p, baseDuty: e.target.value }))}
-                      placeholder="12 Hrs / 26 Days"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                </>
-              )}
-            </div>
+            <TopMetaFieldsEditor
+              quotationType={variant}
+              draft={draft}
+              onChangeMetaFields={(nextFields) =>
+                setDraft((prev) => syncDraftWithMetaFields(prev, nextFields))
+              }
+            />
 
             <div className="space-y-1">
               <Label className="text-xs">Salutation</Label>
@@ -1308,6 +1231,11 @@ export function BreakdownQuotationBuilder({
                   onChange={(e) => setDraft((p) => ({ ...p, signatoryLine: e.target.value }))}
                   className="h-8 text-xs"
                 />
+              </div>
+              <div className="space-y-0.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 sm:col-span-2">
+                <p className="font-semibold text-slate-700">Universal Footer (Fixed Across All Versions)</p>
+                <p>{UNIVERSAL_HEAD_OFFICE_ADDRESS}</p>
+                <p>{UNIVERSAL_HEAD_OFFICE_CONTACT}</p>
               </div>
             </div>
           </div>

@@ -157,18 +157,41 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
     fireEvent.click(screen.getByRole("button", { name: /New Monthly Quotation/i }));
     expect(await screen.findByText("Live Word (.docx) Replica Preview")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("To (Recipient / Designation) *"), {
+    // Enlarged ACS logo (+65%) & universal non-editable Head Office footer
+    const logoImg = screen.getByAltText("Advance Corporate Security");
+    expect(logoImg.className).toContain("h-[132px]");
+    expect(screen.getAllByText(/advancecorporatesecurityj@gmail\.com/i).length).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByLabelText("TO value"), {
       target: { value: "The Director - Sunrise Enclave" },
     });
-    fireEvent.change(screen.getByLabelText("Site Name *"), {
+    fireEvent.change(screen.getByLabelText("SITE value"), {
       target: { value: "Sunrise Enclave New Town" },
     });
     fireEvent.change(screen.getByLabelText("Monthly Rate 1"), {
       target: { value: "₹16,500 per person/month" },
     });
+    // Edit Closing Line
+    fireEvent.change(screen.getByLabelText("Closing Line"), {
+      target: { value: "Awaiting your kind approval." },
+    });
 
     expect(screen.getByText("The Director - Sunrise Enclave")).toBeInTheDocument();
     expect(screen.getByText("₹16,500 per person/month")).toBeInTheDocument();
+    expect(screen.getByText("Awaiting your kind approval.")).toBeInTheDocument();
+
+    // Toggle OFF MOBILE via tick mark and Add Custom top field
+    fireEvent.click(screen.getByLabelText("Toggle MOBILE"));
+    expect(screen.queryByText("7720046671")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Add Field/i }));
+    fireEvent.change(screen.getByLabelText("Field label 10"), {
+      target: { value: "GSTIN NO." },
+    });
+    fireEvent.change(screen.getByLabelText("GSTIN NO. value"), {
+      target: { value: "19ABCDE1234F1Z5" },
+    });
+    expect(screen.getByText("19ABCDE1234F1Z5")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Save Quotation/i }));
     await waitFor(() => {
@@ -180,26 +203,32 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
 
     fireEvent.click(screen.getByRole("button", { name: /Download Word \(\.docx\)/i }));
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("/api/admin/quotations/export-docx"),
-        expect.objectContaining({ method: "POST" })
+      const exportCall = fetchMock.mock.calls.find(([u]) =>
+        String(u).includes("/api/admin/quotations/export-docx")
       );
+      expect(exportCall).toBeTruthy();
+      const exportedBody = JSON.parse(String(exportCall?.[1]?.body ?? "{}"));
+      expect(exportedBody.closingText).toBe("Awaiting your kind approval.");
+      expect(exportedBody.metaFields.find((f: { id: string }) => f.id === "mobile")?.enabled).toBe(false);
+      expect(exportedBody.metaFields.some((f: { label: string; value: string }) => f.label === "GSTIN NO." && f.value === "19ABCDE1234F1Z5")).toBe(true);
     });
   });
 
-  it("supports Per Day Basis Quotation with dynamic role columns, auto-calculation, and .docx export", async () => {
+  it("supports Per Day Basis Quotation with dynamic role columns, auto-calculation, enlarged logo, and .docx export", async () => {
     const fetchMock = setupMockFetch();
     renderQuotationsRoute("/quotations?type=per-day");
 
     fireEvent.click(await screen.findByRole("button", { name: /New Per Day Basis Quotation/i }));
     expect(await screen.findByText(/Live A4 Quotation Preview \(Per Day Basis\)/i)).toBeInTheDocument();
+    expect(screen.getByAltText("ACS Logo").className).toContain("h-[112px]");
 
-    fireEvent.change(screen.getByPlaceholderText("e.g., Henfruit Proteins PVT. LTD."), {
+    fireEvent.change(screen.getByLabelText("TO value"), {
       target: { value: "Metro Facility Services Ltd." },
     });
-    fireEvent.change(screen.getByPlaceholderText("Village, District, State - PIN"), {
+    fireEvent.change(screen.getByLabelText("SITE value"), {
       target: { value: "Salt Lake Sector V, Kolkata" },
     });
+    fireEvent.click(screen.getByLabelText("Toggle BASE DUTY"));
     fireEvent.click(screen.getByRole("button", { name: /Add Role/i }));
     expect(screen.getByText(/Role Columns \(3\)/i)).toBeInTheDocument();
 
@@ -210,19 +239,28 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
       const body = JSON.parse(String(call?.[1]?.body ?? "{}"));
       expect(body.quotationType).toBe("PER_DAY");
       expect(body.roleColumns.length).toBe(3);
+      expect(body.metaFields.find((f: { id: string }) => f.id === "baseDuty")?.enabled).toBe(false);
     });
   });
 
-  it("supports Only For Security Guard (With Bonus) Quotation calculator and .docx export", async () => {
+  it("supports Only For Security Guard (With Bonus) Quotation calculator, flexible meta toggles, and .docx export", async () => {
     const fetchMock = setupMockFetch();
     renderQuotationsRoute("/quotations?type=security-guard");
 
     fireEvent.click(await screen.findByRole("button", { name: /New Security Guard Quotation/i }));
     expect(await screen.findByText(/Live A4 Quotation Preview \(Only For Security Guard\)/i)).toBeInTheDocument();
+    expect(screen.getByAltText("ACS Logo").className).toContain("h-[112px]");
 
-    fireEvent.change(screen.getByPlaceholderText("e.g., Mr. Biswajit Mondal"), {
+    fireEvent.change(screen.getByLabelText("TO value"), {
       target: { value: "Mr. Biswajit Mondal" },
     });
+    // Enable SITE field (starts unchecked on Security Guard template)
+    fireEvent.click(screen.getByLabelText("Toggle SITE"));
+    fireEvent.change(screen.getByLabelText("SITE value"), {
+      target: { value: "Behala Warehouse" },
+    });
+    expect(screen.getByText("Behala Warehouse")).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: /Calculate/i }));
     fireEvent.click(screen.getByRole("button", { name: /Recalculate Breakdown & Round Off/i }));
     expect(screen.getByText("34,890.00")).toBeInTheDocument();
@@ -234,6 +272,7 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
       const body = JSON.parse(String(call?.[1]?.body ?? "{}"));
       expect(body.quotationType).toBe("SECURITY_GUARD");
       expect(body.breakdownRows.some((r: { particulars: string }) => r.particulars.includes("Bonus"))).toBe(true);
+      expect(body.metaFields.find((f: { id: string }) => f.id === "siteName")?.enabled).toBe(true);
     });
   });
 });

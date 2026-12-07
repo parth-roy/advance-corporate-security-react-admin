@@ -1,4 +1,10 @@
-import type { QuotationRateRow, QuotationRecord } from "@/lib/acs-types";
+import type { QuotationMetaField, QuotationRateRow, QuotationRecord } from "@/lib/acs-types";
+import {
+  getEnabledMetaFields,
+  packMetaRows,
+  UNIVERSAL_HEAD_OFFICE_ADDRESS,
+  UNIVERSAL_HEAD_OFFICE_CONTACT,
+} from "@/lib/quotation-meta";
 
 export interface MonthlyQuotationDraft {
   id?: string;
@@ -17,6 +23,7 @@ export interface MonthlyQuotationDraft {
   email: string;
   workType: string;
   dutyBasis: string;
+  metaFields?: QuotationMetaField[];
   salutation: string;
   introText: string;
   rateItems: QuotationRateRow[];
@@ -66,6 +73,20 @@ export function escapeHtml(value: string): string {
 export function printMonthlyQuotationPdf(q: MonthlyQuotationDraft | QuotationRecord): void {
   const win = window.open("", "_blank", "width=920,height=1040");
   if (!win) return;
+
+  const packedMetaRows = packMetaRows(getEnabledMetaFields("MONTHLY", q));
+  const metaRowsHtml = packedMetaRows
+    .map((row, idx) => {
+      const rowCls = idx % 2 === 0 ? "info-row-a" : "info-row-b";
+      if (row.kind === "full") {
+        return `<tr class="${rowCls}"><td colspan="2"><span class="info-lbl">${escapeHtml(row.field.label)}</span>${escapeHtml(row.field.value || "—")}</td></tr>`;
+      }
+      return `<tr class="${rowCls}">
+        <td style="width:50%"><span class="info-lbl">${escapeHtml(row.left.label)}</span>${escapeHtml(row.left.value || "—")}</td>
+        <td style="width:50%"><span class="info-lbl">${escapeHtml(row.right.label)}</span>${escapeHtml(row.right.value || "—")}</td>
+      </tr>`;
+    })
+    .join("");
 
   const logoSrc = `${window.location.origin}/images/acs-quotation-logo.png`;
   const rateRowsHtml = (q.rateItems.length > 0
@@ -126,9 +147,9 @@ export function printMonthlyQuotationPdf(q: MonthlyQuotationDraft | QuotationRec
       justify-content: space-between;
     }
     .hdr-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
-    .hdr-logo { width: 25%; text-align: center; vertical-align: middle; padding: 0; }
-    .hdr-logo img { width: 128px; height: auto; object-fit: contain; }
-    .hdr-org { width: 75%; text-align: right; vertical-align: middle; padding: 0; font-family: "Times New Roman", Times, serif; }
+    .hdr-logo { width: 36%; text-align: center; vertical-align: middle; padding: 0; }
+    .hdr-logo img { width: 211px; height: auto; object-fit: contain; }
+    .hdr-org { width: 64%; text-align: right; vertical-align: middle; padding: 0; font-family: "Times New Roman", Times, serif; }
     .org-title { font-size: 15pt; font-weight: 700; color: #1C4475; letter-spacing: 0.3px; margin: 0 0 2px; }
     .org-sub { font-size: 7.5pt; font-weight: 700; color: #5C6F82; margin: 0 0 2px; }
     .org-lic { font-size: 8pt; font-weight: 700; color: #C83B50; margin: 0 0 2px; }
@@ -159,7 +180,7 @@ export function printMonthlyQuotationPdf(q: MonthlyQuotationDraft | QuotationRec
     .signatory { text-align: right; margin-top: 38px; }
     .sig-org { font-size: 12pt; font-weight: 700; color: #1C4475; margin: 0 0 3px; }
     .sig-name { font-size: 11pt; color: #293B50; margin: 0; }
-    .footer { text-align: center; font-size: 8pt; color: #5C6F82; line-height: 1.4; margin-top: 16px; padding-top: 6px; }
+    .footer { text-align: center; font-size: 8pt; color: #5C6F82; line-height: 1.4; margin-top: 16px; padding-top: 6px; border-top: 1px solid #D4DEE8; }
   </style>
 </head>
 <body>
@@ -182,27 +203,7 @@ export function printMonthlyQuotationPdf(q: MonthlyQuotationDraft | QuotationRec
       <p class="title-services">${escapeHtml(q.servicesHeadline)}</p>
       <hr class="rule-thin" />
 
-      <table class="info-table">
-        <tr class="info-row-a">
-          <td style="width:50%"><span class="info-lbl">QUOTATION NO.</span>${escapeHtml(q.quotationNo)}</td>
-          <td style="width:50%"><span class="info-lbl">DATE</span>${escapeHtml(q.dateLabel)}</td>
-        </tr>
-        <tr class="info-row-b">
-          <td><span class="info-lbl">TO</span>${escapeHtml(q.toName || "—")}</td>
-          <td><span class="info-lbl">SITE</span>${escapeHtml(q.siteName || "—")}</td>
-        </tr>
-        <tr class="info-row-a">
-          <td colspan="2"><span class="info-lbl">ADDRESS</span>${escapeHtml(q.address || "—")}</td>
-        </tr>
-        <tr class="info-row-b">
-          <td><span class="info-lbl">MOBILE</span>${escapeHtml(q.mobile || "—")}</td>
-          <td><span class="info-lbl">EMAIL</span>${escapeHtml(q.email || "—")}</td>
-        </tr>
-        <tr class="info-row-a">
-          <td><span class="info-lbl">WORK TYPE</span>${escapeHtml(q.workType || "—")}</td>
-          <td><span class="info-lbl">DUTY BASIS</span>${escapeHtml(q.dutyBasis || "—")}</td>
-        </tr>
-      </table>
+      ${metaRowsHtml ? `<table class="info-table">${metaRowsHtml}</table>` : ""}
 
       <p class="salutation">${escapeHtml(q.salutation)}</p>
       <p class="intro">${escapeHtml(q.introText)}</p>
@@ -233,8 +234,8 @@ export function printMonthlyQuotationPdf(q: MonthlyQuotationDraft | QuotationRec
         <p class="sig-name">${escapeHtml(q.signatoryLine)}</p>
       </div>
       <div class="footer">
-        Head Office: 29/23/A, Ghosh Para Road, Barrackpore, Kolkata - 700120<br/>
-        www.advancecorporatesecurity.com | advancedcorporatesecurityj@gmail.com
+        ${escapeHtml(UNIVERSAL_HEAD_OFFICE_ADDRESS)}<br/>
+        ${escapeHtml(UNIVERSAL_HEAD_OFFICE_CONTACT)}
       </div>
     </div>
   </div>
@@ -251,6 +252,7 @@ export function printMonthlyQuotationPdf(q: MonthlyQuotationDraft | QuotationRec
 export function MonthlyQuotationPreview({ quotation }: { quotation: MonthlyQuotationDraft | QuotationRecord }) {
   const rates = quotation.rateItems;
   const terms = quotation.terms.filter((t) => t.trim().length > 0);
+  const packedMetaRows = packMetaRows(getEnabledMetaFields("MONTHLY", quotation));
 
   return (
     <div
@@ -259,15 +261,15 @@ export function MonthlyQuotationPreview({ quotation }: { quotation: MonthlyQuota
     >
       {/* Top Letterhead Table */}
       <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-        <div className="flex w-full shrink-0 justify-center sm:w-1/4">
+        <div className="flex w-full shrink-0 justify-center sm:w-[36%]">
           <img
             src="/images/acs-quotation-logo.png"
             alt="Advance Corporate Security"
-            className="h-20 w-auto object-contain"
+            className="h-[132px] w-auto object-contain"
           />
         </div>
         <div
-          className="w-full text-center sm:w-3/4 sm:text-right"
+          className="w-full text-center sm:w-[64%] sm:text-right"
           style={{ fontFamily: '"Times New Roman", Times, serif' }}
         >
           <p className="text-[19px] leading-tight font-bold tracking-wide text-[#1C4475]">
@@ -308,59 +310,40 @@ export function MonthlyQuotationPreview({ quotation }: { quotation: MonthlyQuota
 
       <hr className="mt-2 mb-3.5 border-0 border-t-[1.5px] border-[#C83B50]" />
 
-      {/* 5-Row Client Info Grid */}
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[12px]">
-          <tbody>
-            <tr className="bg-[#EAF1F7]">
-              <td className="w-1/2 border border-[#D4DEE8] px-2.5 py-1.5">
-                <span className="mr-1.5 font-bold text-[#1C4475]">QUOTATION NO.</span>
-                <span className="text-[#293B50]">{quotation.quotationNo || "—"}</span>
-              </td>
-              <td className="w-1/2 border border-[#D4DEE8] px-2.5 py-1.5">
-                <span className="mr-1.5 font-bold text-[#1C4475]">DATE</span>
-                <span className="text-[#293B50]">{quotation.dateLabel || "—"}</span>
-              </td>
-            </tr>
-            <tr className="bg-[#F4F7FA]">
-              <td className="border border-[#D4DEE8] px-2.5 py-1.5">
-                <span className="mr-1.5 font-bold text-[#1C4475]">TO</span>
-                <span className="text-[#293B50]">{quotation.toName || "—"}</span>
-              </td>
-              <td className="border border-[#D4DEE8] px-2.5 py-1.5">
-                <span className="mr-1.5 font-bold text-[#1C4475]">SITE</span>
-                <span className="text-[#293B50]">{quotation.siteName || "—"}</span>
-              </td>
-            </tr>
-            <tr className="bg-[#EAF1F7]">
-              <td colSpan={2} className="border border-[#D4DEE8] px-2.5 py-1.5">
-                <span className="mr-1.5 font-bold text-[#1C4475]">ADDRESS</span>
-                <span className="text-[#293B50]">{quotation.address || "—"}</span>
-              </td>
-            </tr>
-            <tr className="bg-[#F4F7FA]">
-              <td className="border border-[#D4DEE8] px-2.5 py-1.5">
-                <span className="mr-1.5 font-bold text-[#1C4475]">MOBILE</span>
-                <span className="text-[#293B50]">{quotation.mobile || "—"}</span>
-              </td>
-              <td className="border border-[#D4DEE8] px-2.5 py-1.5">
-                <span className="mr-1.5 font-bold text-[#1C4475]">EMAIL</span>
-                <span className="text-[#293B50]">{quotation.email || "—"}</span>
-              </td>
-            </tr>
-            <tr className="bg-[#EAF1F7]">
-              <td className="border border-[#D4DEE8] px-2.5 py-1.5">
-                <span className="mr-1.5 font-bold text-[#1C4475]">WORK TYPE</span>
-                <span className="text-[#293B50]">{quotation.workType || "—"}</span>
-              </td>
-              <td className="border border-[#D4DEE8] px-2.5 py-1.5">
-                <span className="mr-1.5 font-bold text-[#1C4475]">DUTY BASIS</span>
-                <span className="text-[#293B50]">{quotation.dutyBasis || "—"}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      {/* Dynamic Client Info Grid */}
+      {packedMetaRows.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-[12px]">
+            <tbody>
+              {packedMetaRows.map((row, idx) => {
+                const bg = idx % 2 === 0 ? "bg-[#EAF1F7]" : "bg-[#F4F7FA]";
+                if (row.kind === "full") {
+                  return (
+                    <tr key={`${row.field.id}-${idx}`} className={bg}>
+                      <td colSpan={2} className="border border-[#D4DEE8] px-2.5 py-1.5">
+                        <span className="mr-1.5 font-bold text-[#1C4475]">{row.field.label}</span>
+                        <span className="text-[#293B50]">{row.field.value || "—"}</span>
+                      </td>
+                    </tr>
+                  );
+                }
+                return (
+                  <tr key={`${row.left.id}-${row.right.id}-${idx}`} className={bg}>
+                    <td className="w-1/2 border border-[#D4DEE8] px-2.5 py-1.5">
+                      <span className="mr-1.5 font-bold text-[#1C4475]">{row.left.label}</span>
+                      <span className="text-[#293B50]">{row.left.value || "—"}</span>
+                    </td>
+                    <td className="w-1/2 border border-[#D4DEE8] px-2.5 py-1.5">
+                      <span className="mr-1.5 font-bold text-[#1C4475]">{row.right.label}</span>
+                      <span className="text-[#293B50]">{row.right.value || "—"}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Salutation & Intro */}
       <div className="mt-4 space-y-1.5">
@@ -441,9 +424,9 @@ export function MonthlyQuotationPreview({ quotation }: { quotation: MonthlyQuota
         <p className="mt-0.5 text-[14.5px] text-[#293B50]">{quotation.signatoryLine}</p>
       </div>
 
-      <div className="mt-8 border-t border-slate-100 pt-3 text-center text-[10.5px] leading-relaxed text-[#5C6F82]">
-        <p>Head Office: 29/23/A, Ghosh Para Road, Barrackpore, Kolkata - 700120</p>
-        <p>www.advancecorporatesecurity.com | advancedcorporatesecurityj@gmail.com</p>
+      <div className="mt-8 border-t border-[#D4DEE8] pt-3 text-center text-[10.5px] leading-relaxed text-[#5C6F82]">
+        <p>{UNIVERSAL_HEAD_OFFICE_ADDRESS}</p>
+        <p>{UNIVERSAL_HEAD_OFFICE_CONTACT}</p>
       </div>
     </div>
   );

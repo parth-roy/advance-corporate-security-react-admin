@@ -1,5 +1,17 @@
-import type { QuotationBreakdownRow, QuotationBreakdownRowStyle, QuotationRecord } from "@/lib/acs-types";
+import type {
+  QuotationBreakdownRow,
+  QuotationBreakdownRowStyle,
+  QuotationMetaField,
+  QuotationRecord,
+} from "@/lib/acs-types";
 import { escapeHtml, formatQuotationDateLabel } from "@/components/quotations/MonthlyQuotationPreview";
+import {
+  getEnabledMetaFields,
+  packMetaRows,
+  resolveMetaFields,
+  UNIVERSAL_HEAD_OFFICE_ADDRESS,
+  UNIVERSAL_HEAD_OFFICE_CONTACT,
+} from "@/lib/quotation-meta";
 
 export interface BreakdownQuotationDraft {
   id?: string;
@@ -20,6 +32,7 @@ export interface BreakdownQuotationDraft {
   workType: string;
   dutyBasis: string;
   baseDuty: string;
+  metaFields?: QuotationMetaField[];
   salutation: string;
   introText: string;
   roleColumns: string[];
@@ -69,6 +82,12 @@ export function quotationRecordToBreakdownDraft(
       q.dutyBasis ||
       (fallbackType === "SECURITY_GUARD" ? "08 hours/day | 26 days/month" : "Per day / per head"),
     baseDuty: q.baseDuty || (fallbackType === "PER_DAY" ? "12 Hrs / 26 Days" : ""),
+    metaFields: resolveMetaFields(
+      q.quotationType === "PER_DAY" || q.quotationType === "SECURITY_GUARD"
+        ? q.quotationType
+        : fallbackType,
+      q
+    ),
     salutation: q.salutation || (fallbackType === "SECURITY_GUARD" ? "Dear Sir / Madam," : "Dear Sir/Madam,"),
     introText: q.introText || "",
     roleColumns:
@@ -124,39 +143,7 @@ export function BreakdownQuotationPreview({
       ? draft.roleColumns
       : ["HOUSEKEEPING", "HOUSEKEEPING\nSUPERVISOR"];
 
-  const metaRows = isSecurityGuard
-    ? [
-        [
-          { label: "QUOTATION NO.", value: draft.quotationNo || "—", bg: "#EAF2F8" },
-          { label: "DATE", value: draft.dateLabel || "—", bg: "#EAF2F8" },
-        ],
-        [
-          { label: "TO", value: draft.toName || "—", bg: "#F5F8FB" },
-          { label: "EMAIL", value: draft.email || draft.mobile || draft.siteName || "—", bg: "#F5F8FB" },
-        ],
-        [
-          { label: "WORK TYPE", value: draft.workType || "Security Guard", bg: "#EAF2F8" },
-          { label: "DUTY BASIS", value: draft.dutyBasis || "08 hours/day | 26 days/month", bg: "#EAF2F8" },
-        ],
-      ]
-    : [
-        [
-          { label: "QUOTATION NO.", value: draft.quotationNo || "—", bg: "#EAF2F8" },
-          { label: "DATE", value: draft.dateLabel || "—", bg: "#EAF2F8" },
-        ],
-        [
-          { label: "TO", value: draft.toName || "—", bg: "#F5F8FB" },
-          { label: "SITE", value: draft.siteName || draft.address || "—", bg: "#F5F8FB" },
-        ],
-        [
-          { label: "KIND ATTN.", value: draft.contactPerson || "—", bg: "#EAF2F8" },
-          { label: "MOBILE", value: draft.mobile || "—", bg: "#EAF2F8" },
-        ],
-        [
-          { label: "DUTY BASIS", value: draft.dutyBasis || "Per day / per head", bg: "#F5F8FB" },
-          { label: "BASE DUTY", value: draft.baseDuty || "12 Hrs / 26 Days", bg: "#F5F8FB" },
-        ],
-      ];
+  const packedMetaRows = packMetaRows(getEnabledMetaFields(draft.quotationType, draft));
 
   return (
     <div
@@ -166,10 +153,10 @@ export function BreakdownQuotationPreview({
       {/* Header Banner (word/header1.xml exact replica) */}
       <div
         className="grid items-center pb-2"
-        style={{ gridTemplateColumns: "28% 72%", borderBottom: "2px solid #D92E50" }}
+        style={{ gridTemplateColumns: "36% 64%", borderBottom: "2px solid #D92E50" }}
       >
         <div className="flex items-center justify-center">
-          <img src={logoSrc} alt="ACS Logo" className="h-[68px] w-auto object-contain" />
+          <img src={logoSrc} alt="ACS Logo" className="h-[112px] w-auto object-contain" />
         </div>
         <div className="text-center">
           <div
@@ -218,33 +205,51 @@ export function BreakdownQuotationPreview({
         </div>
       </div>
 
-      {/* Client / Meta Table */}
-      <table
-        className="mt-3 w-full border-collapse text-[11px]"
-        style={{ border: "1px solid #C4D3E0" }}
-      >
-        <tbody>
-          {metaRows.map((pair, idx) => (
-            <tr key={idx}>
-              {pair.map((cell) => (
-                <td
-                  key={cell.label}
-                  className="w-1/2 px-2.5 py-1.5 align-middle"
-                  style={{
-                    backgroundColor: cell.bg,
-                    border: "1px solid #C4D3E0",
-                  }}
-                >
-                  <span className="font-bold" style={{ color: "#1F497D" }}>
-                    {cell.label}
-                  </span>{" "}
-                  <span style={{ color: "#263A50" }}>{cell.value}</span>
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* Dynamic Client / Meta Table */}
+      {packedMetaRows.length > 0 && (
+        <table
+          className="mt-3 w-full border-collapse text-[11px]"
+          style={{ border: "1px solid #C4D3E0" }}
+        >
+          <tbody>
+            {packedMetaRows.map((row, idx) => {
+              const bg = idx % 2 === 0 ? "#EAF2F8" : "#F5F8FB";
+              if (row.kind === "full") {
+                return (
+                  <tr key={`${row.field.id}-${idx}`}>
+                    <td
+                      colSpan={2}
+                      className="px-2.5 py-1.5 align-middle"
+                      style={{ backgroundColor: bg, border: "1px solid #C4D3E0" }}
+                    >
+                      <span className="font-bold" style={{ color: "#1F497D" }}>
+                        {row.field.label}
+                      </span>{" "}
+                      <span style={{ color: "#263A50" }}>{row.field.value || "—"}</span>
+                    </td>
+                  </tr>
+                );
+              }
+              return (
+                <tr key={`${row.left.id}-${row.right.id}-${idx}`}>
+                  {[row.left, row.right].map((cell, cIdx) => (
+                    <td
+                      key={`${cell.id}-${cIdx}`}
+                      className="w-1/2 px-2.5 py-1.5 align-middle"
+                      style={{ backgroundColor: bg, border: "1px solid #C4D3E0" }}
+                    >
+                      <span className="font-bold" style={{ color: "#1F497D" }}>
+                        {cell.label}
+                      </span>{" "}
+                      <span style={{ color: "#263A50" }}>{cell.value || "—"}</span>
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
 
       {/* Salutation & Intro */}
       <div className="mt-3.5">
@@ -432,9 +437,9 @@ export function BreakdownQuotationPreview({
       </div>
 
       {/* Footer (word/footer1.xml exact replica) */}
-      <div className="mt-5 border-t border-[#E5ECF2] pt-2 text-center text-[10px]" style={{ color: "#6B8198" }}>
-        <div>Head Office: 29/23/A, Ghosh Para Road, Barrackpore, Kolkata - 700120</div>
-        <div>www.advancecorporatesecurity.com | advancecorporatesecurityj@gmail.com</div>
+      <div className="mt-5 border-t border-[#D4DEE8] pt-2 text-center text-[10px]" style={{ color: "#6B8198" }}>
+        <div>{UNIVERSAL_HEAD_OFFICE_ADDRESS}</div>
+        <div>{UNIVERSAL_HEAD_OFFICE_CONTACT}</div>
       </div>
     </div>
   );
@@ -456,39 +461,18 @@ export function printBreakdownQuotationPdf(draft: BreakdownQuotationDraft): bool
       : ["HOUSEKEEPING", "HOUSEKEEPING\nSUPERVISOR"];
   const logoAbsUrl = `${window.location.origin}/images/acs-quotation-header-logo.png`;
 
-  const metaRowsHtml = isSecurityGuard
-    ? `
-      <tr>
-        <td style="background:#EAF2F8;"><b>QUOTATION NO.</b> ${escapeHtml(draft.quotationNo || "—")}</td>
-        <td style="background:#EAF2F8;"><b>DATE</b> ${escapeHtml(draft.dateLabel || "—")}</td>
-      </tr>
-      <tr>
-        <td style="background:#F5F8FB;"><b>TO</b> ${escapeHtml(draft.toName || "—")}</td>
-        <td style="background:#F5F8FB;"><b>EMAIL</b> ${escapeHtml(draft.email || draft.mobile || draft.siteName || "—")}</td>
-      </tr>
-      <tr>
-        <td style="background:#EAF2F8;"><b>WORK TYPE</b> ${escapeHtml(draft.workType || "Security Guard")}</td>
-        <td style="background:#EAF2F8;"><b>DUTY BASIS</b> ${escapeHtml(draft.dutyBasis || "08 hours/day | 26 days/month")}</td>
-      </tr>
-    `
-    : `
-      <tr>
-        <td style="background:#EAF2F8;"><b>QUOTATION NO.</b> ${escapeHtml(draft.quotationNo || "—")}</td>
-        <td style="background:#EAF2F8;"><b>DATE</b> ${escapeHtml(draft.dateLabel || "—")}</td>
-      </tr>
-      <tr>
-        <td style="background:#F5F8FB;"><b>TO</b> ${escapeHtml(draft.toName || "—")}</td>
-        <td style="background:#F5F8FB;"><b>SITE</b> ${escapeHtml(draft.siteName || draft.address || "—")}</td>
-      </tr>
-      <tr>
-        <td style="background:#EAF2F8;"><b>KIND ATTN.</b> ${escapeHtml(draft.contactPerson || "—")}</td>
-        <td style="background:#EAF2F8;"><b>MOBILE</b> ${escapeHtml(draft.mobile || "—")}</td>
-      </tr>
-      <tr>
-        <td style="background:#F5F8FB;"><b>DUTY BASIS</b> ${escapeHtml(draft.dutyBasis || "Per day / per head")}</td>
-        <td style="background:#F5F8FB;"><b>BASE DUTY</b> ${escapeHtml(draft.baseDuty || "12 Hrs / 26 Days")}</td>
-      </tr>
-    `;
+  const metaRowsHtml = packMetaRows(getEnabledMetaFields(draft.quotationType, draft))
+    .map((row, idx) => {
+      const bg = idx % 2 === 0 ? "#EAF2F8" : "#F5F8FB";
+      if (row.kind === "full") {
+        return `<tr><td colspan="2" style="background:${bg};"><b>${escapeHtml(row.field.label)}</b> ${escapeHtml(row.field.value || "—")}</td></tr>`;
+      }
+      return `<tr>
+        <td style="width:50%;background:${bg};"><b>${escapeHtml(row.left.label)}</b> ${escapeHtml(row.left.value || "—")}</td>
+        <td style="width:50%;background:${bg};"><b>${escapeHtml(row.right.label)}</b> ${escapeHtml(row.right.value || "—")}</td>
+      </tr>`;
+    })
+    .join("");
 
   const breakdownHeadHtml = isSecurityGuard
     ? `<tr>
@@ -556,8 +540,8 @@ export function printBreakdownQuotationPdf(draft: BreakdownQuotationDraft): bool
     @page { size: A4; margin: 10mm 14mm 12mm 14mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #263A50; background: #fff; font-size: 11px; }
-    .hdr { display: grid; grid-template-columns: 28% 72%; align-items: center; padding-bottom: 6px; border-bottom: 2px solid #D92E50; }
-    .hdr img { height: 64px; display: block; margin: 0 auto; }
+    .hdr { display: grid; grid-template-columns: 36% 64%; align-items: center; padding-bottom: 6px; border-bottom: 2px solid #D92E50; }
+    .hdr img { height: 106px; display: block; margin: 0 auto; }
     .hdr-right { text-align: center; font-family: Georgia, 'Times New Roman', serif; }
     .title { text-align: center; padding: 8px 0 4px; border-bottom: 1.5px solid #D92E50; }
     .t-blue { font-family: Georgia, 'Times New Roman', serif; font-size: 18px; font-weight: 700; color: #1F497D; line-height: 1.18; }
@@ -571,7 +555,7 @@ export function printBreakdownQuotationPdf(draft: BreakdownQuotationDraft): bool
     ul { list-style: none; padding: 0 0 0 8px; margin: 0; }
     li { margin-bottom: 2px; line-height: 1.38; font-size: 10.5px; }
     .sig { margin-top: 34px; text-align: right; }
-    .ftr { margin-top: 22px; padding-top: 6px; border-top: 1px solid #E5ECF2; text-align: center; color: #6B8198; font-size: 9.5px; }
+    .ftr { margin-top: 22px; padding-top: 6px; border-top: 1px solid #D4DEE8; text-align: center; color: #6B8198; font-size: 9.5px; }
   </style>
 </head>
 <body>
@@ -589,7 +573,7 @@ export function printBreakdownQuotationPdf(draft: BreakdownQuotationDraft): bool
     <div class="t-blue">${escapeHtml(draft.titleLine2 || "QUOTATION")}</div>
     <div class="t-red">${escapeHtml(draft.servicesHeadline)}</div>
   </div>
-  <table><tbody>${metaRowsHtml}</tbody></table>
+  ${metaRowsHtml ? `<table><tbody>${metaRowsHtml}</tbody></table>` : ""}
   <div style="margin-top:12px;">
     <div style="color:#1F497D;font-size:12.5px;font-weight:700;">${escapeHtml(draft.salutation || "Dear Sir / Madam,")}</div>
     <p style="margin:4px 0 0;line-height:1.42;">${escapeHtml(draft.introText)}</p>
@@ -612,8 +596,8 @@ export function printBreakdownQuotationPdf(draft: BreakdownQuotationDraft): bool
     <div style="margin-top:2px;">${escapeHtml(draft.signatoryLine || "Jai Gopal Roy | Proprietor / Authorized Signatory")}</div>
   </div>
   <div class="ftr">
-    <div>Head Office: 29/23/A, Ghosh Para Road, Barrackpore, Kolkata - 700120</div>
-    <div>www.advancecorporatesecurity.com | advancecorporatesecurityj@gmail.com</div>
+    <div>${escapeHtml(UNIVERSAL_HEAD_OFFICE_ADDRESS)}</div>
+    <div>${escapeHtml(UNIVERSAL_HEAD_OFFICE_CONTACT)}</div>
   </div>
   <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };</script>
 </body>

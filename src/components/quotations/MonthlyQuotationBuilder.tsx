@@ -46,9 +46,19 @@ import {
   printMonthlyQuotationPdf,
   type MonthlyQuotationDraft,
 } from "@/components/quotations/MonthlyQuotationPreview";
+import { TopMetaFieldsEditor } from "@/components/quotations/TopMetaFieldsEditor";
 import { useAcsStore } from "@/lib/acs-store";
 import type { QuotationRateRow, QuotationRecord, QuotationStatus } from "@/lib/acs-types";
 import { getApiBaseUrl, useOptionalAuth } from "@/lib/auth";
+import {
+  applyCorePatchToMetaFields,
+  buildDefaultMetaFields,
+  getMetaRecipientFallback,
+  resolveMetaFields,
+  syncDraftWithMetaFields,
+  UNIVERSAL_HEAD_OFFICE_ADDRESS,
+  UNIVERSAL_HEAD_OFFICE_CONTACT,
+} from "@/lib/quotation-meta";
 
 const STATUS_BADGE: Record<QuotationStatus, "neutral" | "info" | "success" | "danger"> = {
   DRAFT: "neutral",
@@ -59,7 +69,7 @@ const STATUS_BADGE: Record<QuotationStatus, "neutral" | "info" | "success" | "da
 
 function createDefaultMonthlyDraft(quotationNo = ""): MonthlyQuotationDraft {
   const today = new Date().toISOString().slice(0, 10);
-  return {
+  const base: MonthlyQuotationDraft = {
     quotationType: "MONTHLY",
     quotationNo: quotationNo || `ACS/QTN/WB/${today.slice(0, 4)}-${today.slice(5, 7)}${today.slice(8, 10)}-01`,
     quotationDate: today,
@@ -104,6 +114,10 @@ function createDefaultMonthlyDraft(quotationNo = ""): MonthlyQuotationDraft {
     status: "DRAFT",
     notes: "",
   };
+  return {
+    ...base,
+    metaFields: buildDefaultMetaFields("MONTHLY", base),
+  };
 }
 
 function quotationToDraft(q: QuotationRecord): MonthlyQuotationDraft {
@@ -124,6 +138,7 @@ function quotationToDraft(q: QuotationRecord): MonthlyQuotationDraft {
     email: q.email,
     workType: q.workType,
     dutyBasis: q.dutyBasis,
+    metaFields: resolveMetaFields("MONTHLY", q),
     salutation: q.salutation,
     introText: q.introText,
     rateItems: q.rateItems.map((r) => ({ ...r })),
@@ -201,13 +216,17 @@ export function MonthlyQuotationBuilder() {
     const today = new Date().toISOString().slice(0, 10);
     const nextNo = await fetchNextNo(today);
     const { id: _ignored, ...rest } = quotationToDraft(q);
-    setDraft({
-      ...rest,
-      quotationNo: nextNo,
-      quotationDate: today,
-      dateLabel: formatQuotationDateLabel(today),
-      status: "DRAFT",
-    });
+    const nextDraft = applyCorePatchToMetaFields(
+      {
+        ...rest,
+        quotationNo: nextNo,
+        quotationDate: today,
+        status: "DRAFT" as const,
+      },
+      "MONTHLY",
+      { quotationNo: nextNo, dateLabel: formatQuotationDateLabel(today) }
+    );
+    setDraft(nextDraft);
     setMode("editor");
     toast.info("Cloned quotation as a new draft — update client/site details and save.");
   };
@@ -215,19 +234,27 @@ export function MonthlyQuotationBuilder() {
   const handlePrefillFromSite = (siteId: string) => {
     const site = data.sites.find((s) => s.id === siteId);
     if (!site) return;
-    setDraft((prev) => ({
-      ...prev,
-      siteId: site.id,
-      siteName: site.siteName,
-      toName: site.clientName || prev.toName,
-      address: site.billToAddress || site.shipToAddress || prev.address,
-      introText: `Advance Corporate Security (ACS) is pleased to submit our quotation for ${prev.workType} manpower deployment at your ${site.siteName} site.`,
-    }));
+    setDraft((prev) =>
+      applyCorePatchToMetaFields(
+        {
+          ...prev,
+          siteId: site.id,
+          introText: `Advance Corporate Security (ACS) is pleased to submit our quotation for ${prev.workType} manpower deployment at your ${site.siteName} site.`,
+        },
+        "MONTHLY",
+        {
+          siteName: site.siteName,
+          toName: site.clientName || prev.toName,
+          address: site.billToAddress || site.shipToAddress || prev.address,
+        }
+      )
+    );
   };
 
   const handleSave = async () => {
-    if (!draft.toName.trim() || !draft.siteName.trim()) {
-      toast.error("To (Client Name) and Site Name are required.");
+    const resolvedTo = getMetaRecipientFallback(draft);
+    if (!resolvedTo) {
+      toast.error("Please enter a recipient / client name in the top metadata fields.");
       return;
     }
     const validRates = draft.rateItems.filter((r) => r.serviceName.trim() && r.monthlyRateText.trim());
@@ -243,7 +270,7 @@ export function MonthlyQuotationBuilder() {
 
     setSaving(true);
     try {
-      const payload = { ...draft, rateItems: validRates };
+      const payload = { ...draft, toName: resolvedTo, rateItems: validRates };
       if (draft.id) {
         const updated = await auth.apiRequest<QuotationRecord>(`/api/admin/quotations/${draft.id}`, {
           method: "PATCH",
@@ -331,12 +358,16 @@ export function MonthlyQuotationBuilder() {
   const updateRateRow = (idx: number, patch: Partial<QuotationRateRow>) => {
     setDraft((prev) => {
       const nextRows = prev.rateItems.map((r, i) => (i === idx ? { ...r, ...patch } : r));
-      return {
-        ...prev,
-        rateItems: nextRows,
-        servicesHeadline: nextRows.map((r) => r.serviceName.trim().toUpperCase()).filter(Boolean).join("  |  "),
-        workType: nextRows.map((r) => r.serviceName.trim()).filter(Boolean).join(" / "),
-      };
+      const nextWorkType = nextRows.map((r) => r.serviceName.trim()).filter(Boolean).join(" / ");
+      return applyCorePatchToMetaFields(
+        {
+          ...prev,
+          rateItems: nextRows,
+          servicesHeadline: nextRows.map((r) => r.serviceName.trim().toUpperCase()).filter(Boolean).join("  |  "),
+        },
+        "MONTHLY",
+        { workType: nextWorkType }
+      );
     });
   };
 
@@ -448,95 +479,31 @@ export function MonthlyQuotationBuilder() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="q-no" className="text-xs">Quotation No.</Label>
-                <Input
-                  id="q-no"
-                  value={draft.quotationNo}
-                  onChange={(e) => setDraft({ ...draft, quotationNo: e.target.value.toUpperCase() })}
-                  className="font-mono text-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="q-date" className="text-xs">Quotation Date</Label>
-                <Input
-                  id="q-date"
-                  type="date"
-                  value={draft.quotationDate}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      quotationDate: e.target.value,
-                      dateLabel: formatQuotationDateLabel(e.target.value),
-                    })
-                  }
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="q-to" className="text-xs">To (Recipient / Designation) *</Label>
-                <Input
-                  id="q-to"
-                  value={draft.toName}
-                  onChange={(e) => setDraft({ ...draft, toName: e.target.value })}
-                  placeholder="e.g. The President - Mr. Ashim Munshi"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="q-site" className="text-xs">Site Name *</Label>
-                <Input
-                  id="q-site"
-                  value={draft.siteName}
-                  onChange={(e) => setDraft({ ...draft, siteName: e.target.value })}
-                  placeholder="e.g. Mangalam Park"
-                />
-              </div>
-            </div>
-
             <div className="space-y-1">
-              <Label htmlFor="q-addr" className="text-xs">Address</Label>
-              <Textarea
-                id="q-addr"
-                rows={2}
-                value={draft.address}
-                onChange={(e) => setDraft({ ...draft, address: e.target.value })}
+              <Label htmlFor="q-date" className="text-xs">Quotation Date Picker (syncs DATE &amp; No.)</Label>
+              <Input
+                id="q-date"
+                type="date"
+                value={draft.quotationDate}
+                onChange={(e) => {
+                  const iso = e.target.value;
+                  setDraft((prev) =>
+                    applyCorePatchToMetaFields({ ...prev, quotationDate: iso }, "MONTHLY", {
+                      dateLabel: formatQuotationDateLabel(iso),
+                    })
+                  );
+                }}
+                className="h-8 text-xs"
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="q-mobile" className="text-xs">Mobile</Label>
-                <Input
-                  id="q-mobile"
-                  value={draft.mobile}
-                  onChange={(e) => setDraft({ ...draft, mobile: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="q-email" className="text-xs">Email</Label>
-                <Input
-                  id="q-email"
-                  value={draft.email}
-                  onChange={(e) => setDraft({ ...draft, email: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="q-work" className="text-xs">Work Type</Label>
-                <Input
-                  id="q-work"
-                  value={draft.workType}
-                  onChange={(e) => setDraft({ ...draft, workType: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="q-basis" className="text-xs">Duty Basis</Label>
-                <Input
-                  id="q-basis"
-                  value={draft.dutyBasis}
-                  onChange={(e) => setDraft({ ...draft, dutyBasis: e.target.value })}
-                />
-              </div>
-            </div>
+            <TopMetaFieldsEditor
+              quotationType="MONTHLY"
+              draft={draft}
+              onChangeMetaFields={(nextFields) =>
+                setDraft((prev) => syncDraftWithMetaFields(prev, nextFields))
+              }
+            />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
@@ -720,6 +687,14 @@ export function MonthlyQuotationBuilder() {
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="q-closing" className="text-xs">Closing Line</Label>
+                <Input
+                  id="q-closing"
+                  value={draft.closingText}
+                  onChange={(e) => setDraft({ ...draft, closingText: e.target.value })}
+                />
+              </div>
               <div className="space-y-1">
                 <Label htmlFor="q-sig-org" className="text-xs">Signatory Organization</Label>
                 <Input
@@ -736,6 +711,12 @@ export function MonthlyQuotationBuilder() {
                   onChange={(e) => setDraft({ ...draft, signatoryLine: e.target.value })}
                 />
               </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+              <p className="font-semibold text-slate-700">Universal Footer (Fixed Across All Versions)</p>
+              <p>{UNIVERSAL_HEAD_OFFICE_ADDRESS}</p>
+              <p>{UNIVERSAL_HEAD_OFFICE_CONTACT}</p>
             </div>
           </div>
 

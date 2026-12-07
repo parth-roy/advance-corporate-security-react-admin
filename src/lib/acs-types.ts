@@ -1284,6 +1284,14 @@ export interface QuotationBreakdownRow {
   rowStyle?: QuotationBreakdownRowStyle;
 }
 
+export interface QuotationMetaField {
+  id: string;
+  label: string;
+  value: string;
+  enabled: boolean;
+  fullWidth?: boolean;
+}
+
 export interface QuotationRecord {
   id: string;
   quotationType: QuotationType;
@@ -1303,6 +1311,7 @@ export interface QuotationRecord {
   workType: string;
   dutyBasis: string;
   baseDuty?: string;
+  metaFields?: QuotationMetaField[];
   salutation: string;
   introText: string;
   rateItems: QuotationRateRow[];

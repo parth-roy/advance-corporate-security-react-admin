@@ -28,6 +28,8 @@ const KNOWN_BUTTON_DESCRIPTIONS: Record<string, string> = {
   "new per day basis quotation": "Create a new multi-role Per Day Basis Quotation with statutory breakdown",
   "new security guard quotation": "Create a new Only For Security Guard Quotation with Bonus & Round Off breakdown",
   "add role": "Add another manpower category column (e.g., Guard, Supervisor, Housekeeping) to this quotation",
+  "add field": "Add a custom field to the top client & metadata grid on this quotation",
+  "reset fields": "Restore the standard default top client & metadata fields for this quotation format",
   "recalculate breakdown & round off": "Auto-compute ESI, EPF, Bonus, Sub Total, Admin Charge, and Round Off from wage and slabs",
   "recalculate per-day table & notes": "Auto-compute ESI, EPF, Admin, Reliever, 12-Hr Per Day & 26-Day Monthly totals across all role columns",
   "save quotation": "Save this quotation in the ACS database so it can be edited, duplicated, or exported anytime",
