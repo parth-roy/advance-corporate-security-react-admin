@@ -48,6 +48,7 @@ import {
   quotationRecordToBreakdownDraft,
   type BreakdownQuotationDraft,
 } from "@/components/quotations/BreakdownQuotationPreview";
+import { QuotationSplitWorkspace } from "@/components/quotations/QuotationSplitWorkspace";
 import { TopMetaFieldsEditor } from "@/components/quotations/TopMetaFieldsEditor";
 import { useAcsStore } from "@/lib/acs-store";
 import type {
@@ -821,9 +822,10 @@ export function BreakdownQuotationBuilder({
         </div>
 
         {/* Split Editor & Live Preview */}
-        <div className="grid gap-5 xl:grid-cols-12">
-          {/* Left Form */}
-          <div className="space-y-4 rounded-xl border border-border bg-card p-4 xl:col-span-5">
+        <QuotationSplitWorkspace
+          editorClassName="space-y-4 rounded-xl border border-border bg-card p-4"
+          editorContent={
+            <>
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-foreground">Quotation Details</h2>
               <div className="w-56">
@@ -1238,21 +1240,18 @@ export function BreakdownQuotationBuilder({
                 <p>{UNIVERSAL_HEAD_OFFICE_CONTACT}</p>
               </div>
             </div>
-          </div>
-
-          {/* Right Live Exact-Replica Preview */}
-          <div className="space-y-2 xl:col-span-7">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                Live A4 Quotation Preview ({isSecurityGuard ? "Only For Security Guard" : "Per Day Basis"})
-              </span>
-              <span className="text-xs text-muted-foreground">Synced 1:1 with Word (.docx) &amp; PDF export</span>
-            </div>
-            <div className="overflow-auto rounded-xl border border-border bg-muted/30 p-3">
-              <BreakdownQuotationPreview draft={draft} />
-            </div>
-          </div>
-        </div>
+            </>
+          }
+          previewTitle={
+            <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              Live A4 Quotation Preview ({isSecurityGuard ? "Only For Security Guard" : "Per Day Basis"})
+            </span>
+          }
+          previewSubtitle={
+            <span className="text-xs text-muted-foreground">Synced 1:1 with Word (.docx) &amp; PDF export</span>
+          }
+          previewContent={<BreakdownQuotationPreview draft={draft} />}
+        />
       </div>
     );
   }

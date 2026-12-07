@@ -46,6 +46,7 @@ import {
   printMonthlyQuotationPdf,
   type MonthlyQuotationDraft,
 } from "@/components/quotations/MonthlyQuotationPreview";
+import { QuotationSplitWorkspace } from "@/components/quotations/QuotationSplitWorkspace";
 import { TopMetaFieldsEditor } from "@/components/quotations/TopMetaFieldsEditor";
 import { useAcsStore } from "@/lib/acs-store";
 import type { QuotationRateRow, QuotationRecord, QuotationStatus } from "@/lib/acs-types";
@@ -440,9 +441,10 @@ export function MonthlyQuotationBuilder() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-          {/* Left Editable Form */}
-          <div className="acs-card space-y-4 p-5 xl:col-span-5">
+        <QuotationSplitWorkspace
+          editorClassName="acs-card space-y-4 p-5"
+          editorContent={
+            <>
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-foreground">Edit Monthly Quotation Fields</h3>
               <Select
@@ -718,17 +720,18 @@ export function MonthlyQuotationBuilder() {
               <p>{UNIVERSAL_HEAD_OFFICE_ADDRESS}</p>
               <p>{UNIVERSAL_HEAD_OFFICE_CONTACT}</p>
             </div>
-          </div>
-
-          {/* Right Live Exact-Replica Preview */}
-          <div className="space-y-2 xl:col-span-7 xl:sticky xl:top-20">
-            <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
-              <span className="font-semibold text-foreground">Live Word (.docx) Replica Preview</span>
-              <span>Updates live as you type</span>
-            </div>
-            <MonthlyQuotationPreview quotation={draft} />
-          </div>
-        </div>
+            </>
+          }
+          previewTitle={
+            <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              Live Word (.docx) Replica Preview
+            </span>
+          }
+          previewSubtitle={
+            <span className="text-xs text-muted-foreground">Updates live as you type</span>
+          }
+          previewContent={<MonthlyQuotationPreview quotation={draft} />}
+        />
       </div>
     );
   }

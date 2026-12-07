@@ -156,6 +156,8 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
 
     fireEvent.click(screen.getByRole("button", { name: /New Monthly Quotation/i }));
     expect(await screen.findByText("Live Word (.docx) Replica Preview")).toBeInTheDocument();
+    expect(screen.getByTestId("quotation-editor-pane").className).toContain("xl:overscroll-y-contain");
+    expect(screen.getByTestId("quotation-preview-pane").className).toContain("xl:overscroll-contain");
 
     // Enlarged ACS logo (+65%) & universal non-editable Head Office footer
     const logoImg = screen.getByAltText("Advance Corporate Security");
@@ -220,6 +222,8 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
 
     fireEvent.click(await screen.findByRole("button", { name: /New Per Day Basis Quotation/i }));
     expect(await screen.findByText(/Live A4 Quotation Preview \(Per Day Basis\)/i)).toBeInTheDocument();
+    expect(screen.getByTestId("quotation-editor-pane").className).toContain("xl:overscroll-y-contain");
+    expect(screen.getByTestId("quotation-preview-pane").className).toContain("xl:overscroll-contain");
     expect(screen.getByAltText("ACS Logo").className).toContain("h-[112px]");
 
     fireEvent.change(screen.getByLabelText("TO value"), {
@@ -249,6 +253,8 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
 
     fireEvent.click(await screen.findByRole("button", { name: /New Security Guard Quotation/i }));
     expect(await screen.findByText(/Live A4 Quotation Preview \(Only For Security Guard\)/i)).toBeInTheDocument();
+    expect(screen.getByTestId("quotation-editor-pane").className).toContain("xl:overscroll-y-contain");
+    expect(screen.getByTestId("quotation-preview-pane").className).toContain("xl:overscroll-contain");
     expect(screen.getByAltText("ACS Logo").className).toContain("h-[112px]");
 
     fireEvent.change(screen.getByLabelText("TO value"), {
