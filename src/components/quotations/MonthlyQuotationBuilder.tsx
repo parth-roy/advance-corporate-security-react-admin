@@ -356,6 +356,35 @@ export function MonthlyQuotationBuilder() {
     }
   };
 
+  const insertRateRowAfter = (afterIndex?: number) => {
+    const newRow: QuotationRateRow = {
+      serviceName: "Housekeeping Staff",
+      dutyLine1: "8 hours/day",
+      dutyLine2: "26 days/month",
+      monthlyRateText: "₹12,500 per person/month",
+    };
+    setDraft((prev) => {
+      const nextRows =
+        afterIndex === undefined
+          ? [...prev.rateItems, newRow]
+          : [
+              ...prev.rateItems.slice(0, afterIndex + 1),
+              newRow,
+              ...prev.rateItems.slice(afterIndex + 1),
+            ];
+      const nextWorkType = nextRows.map((r) => r.serviceName.trim()).filter(Boolean).join(" / ");
+      return applyCorePatchToMetaFields(
+        {
+          ...prev,
+          rateItems: nextRows,
+          servicesHeadline: nextRows.map((r) => r.serviceName.trim().toUpperCase()).filter(Boolean).join("  |  "),
+        },
+        "MONTHLY",
+        { workType: nextWorkType }
+      );
+    });
+  };
+
   const updateRateRow = (idx: number, patch: Partial<QuotationRateRow>) => {
     setDraft((prev) => {
       const nextRows = prev.rateItems.map((r, i) => (i === idx ? { ...r, ...patch } : r));
@@ -547,21 +576,8 @@ export function MonthlyQuotationBuilder() {
                   size="sm"
                   variant="outline"
                   className="h-7 px-2 text-xs"
-                  tooltip="Add another service category & monthly rate row"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      rateItems: [
-                        ...prev.rateItems,
-                        {
-                          serviceName: "Housekeeping Staff",
-                          dutyLine1: "8 hours/day",
-                          dutyLine2: "26 days/month",
-                          monthlyRateText: "₹12,500 per person/month",
-                        },
-                      ],
-                    }))
-                  }
+                  tooltip="Add another service category & monthly rate row at the end"
+                  onClick={() => insertRateRowAfter()}
                 >
                   <Plus className="size-3.5" />
                   Add Row
@@ -569,21 +585,32 @@ export function MonthlyQuotationBuilder() {
               </div>
               {draft.rateItems.map((row, idx) => (
                 <div key={idx} className="space-y-2 rounded-lg border bg-background p-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-1.5">
                     <Input
                       aria-label={`Service ${idx + 1}`}
                       value={row.serviceName}
                       onChange={(e) => updateRateRow(idx, { serviceName: e.target.value })}
                       placeholder="Service / Particulars"
-                      className="h-8 text-xs font-medium"
+                      className="h-8 flex-1 text-xs font-medium"
                     />
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Insert row after service ${idx + 1}`}
+                      tooltip="Insert a new commercial rate row right after this row"
+                      className="size-7 shrink-0 text-primary hover:bg-primary/10"
+                      onClick={() => insertRateRowAfter(idx)}
+                    >
+                      <Plus className="size-3.5" />
+                    </Button>
                     {draft.rateItems.length > 1 && (
                       <Button
                         type="button"
                         size="icon"
                         variant="ghost"
                         aria-label={`Remove service row ${idx + 1}`}
-                        className="size-7 text-danger"
+                        className="size-7 shrink-0 text-danger"
                         onClick={() =>
                           setDraft((prev) => ({
                             ...prev,

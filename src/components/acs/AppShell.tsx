@@ -81,6 +81,7 @@ type AppRoutePath =
 type AppSearchQuery = {
   tab?: "profile" | "settings" | "sites" | "employees";
   type?: "monthly" | "per-day" | "security-guard";
+  view?: "blank-form";
 };
 
 interface RouteSearchTarget {
@@ -140,6 +141,14 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         icon: CalendarCheck2,
         section: "Operations",
         keywords: ["attendance", "shift", "present", "absent", "checkin", "duty"],
+      },
+      {
+        title: "Blank Attendance Form",
+        to: "/attendance",
+        search: { view: "blank-form" },
+        icon: FileSpreadsheet,
+        section: "Printable Forms",
+        keywords: ["blank attendance", "blank form", "muster roll", "printable sheet", "download pdf"],
       },
     ],
   },
@@ -321,6 +330,7 @@ function AcsSidebar({
   const pathname = locationState.pathname;
   const searchObj = locationState.search as Record<string, unknown> | undefined;
   const rawQuotationType = typeof searchObj?.["type"] === "string" ? searchObj["type"] : "monthly";
+  const rawView = typeof searchObj?.["view"] === "string" ? searchObj["view"] : "";
   const [quotationsOpen, setQuotationsOpen] = useState(pathname === "/quotations");
 
   useEffect(() => {
@@ -346,7 +356,11 @@ function AcsSidebar({
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.items.map((item) => {
-                  const active = pathname === item.to;
+                  const isBlankItem = item.to === "/attendance" && item.search?.view === "blank-form";
+                  const active =
+                    item.to === "/attendance"
+                      ? pathname === "/attendance" && (isBlankItem ? rawView === "blank-form" : rawView !== "blank-form")
+                      : pathname === item.to;
                   if (item.children && item.children.length > 0) {
                     const isOpen = quotationsOpen;
                     return (
@@ -401,14 +415,14 @@ function AcsSidebar({
                     );
                   }
                   return (
-                    <SidebarMenuItem key={item.to}>
+                    <SidebarMenuItem key={`${item.to}-${item.search?.view ?? "default"}`}>
                       <SidebarMenuButton
                         asChild
                         isActive={active}
                         tooltip={item.title}
                         className="rounded-lg font-medium data-[active=true]:bg-brand-accent-soft data-[active=true]:font-semibold data-[active=true]:text-primary"
                       >
-                        <Link to={item.to}>
+                        <Link to={item.to} {...(item.search ? { search: item.search } : {})}>
                           <item.icon className="size-4" />
                           <span>{item.title}</span>
                         </Link>
@@ -485,6 +499,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isSitesView = pathname === "/settings" && searchTab === "sites";
   const isEmployeeDirectoryView = pathname === "/recruitment" && searchTab === "employees";
   const isIssueUniformView = pathname === "/uniforms" && searchView === "issue";
+  const isBlankAttendanceView = pathname === "/attendance" && searchView === "blank-form";
   const isAttendanceSiteView = pathname === "/attendance" && Boolean(searchSite.trim());
   const isCandidateFullView = pathname === "/recruitment" && searchMode === "view";
   const isQuotationsView = pathname === "/quotations";
@@ -518,8 +533,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         ? "Employee Directory"
         : isIssueUniformView
           ? "Issue Uniforms & Accessories"
-          : isAttendanceSiteView
-            ? `${searchSite} — Attendance`
+          : isBlankAttendanceView
+            ? "Blank Attendance Form"
+            : isAttendanceSiteView
+              ? `${searchSite} — Attendance`
             : isCandidateFullView
               ? "Employee Full Profile"
               : isQuotationsView
@@ -531,7 +548,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 : (ALL_SEARCH_MODULES.find((r) => r.to === pathname)?.title ?? "Dashboard");
   const currentSection = isProfileView || isSitesView
     ? "System"
-    : isIssueUniformView || isAttendanceSiteView || isCandidateFullView || isEmployeeDirectoryView
+    : isIssueUniformView || isBlankAttendanceView || isAttendanceSiteView || isCandidateFullView || isEmployeeDirectoryView
       ? "Operations"
       : (ALL_SEARCH_MODULES.find((r) => r.to === pathname)?.section ?? "Overview");
 
@@ -706,6 +723,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       void navigate({ to: "/recruitment", search: { tab } });
     } else if (target.to === "/quotations" && target.search?.type) {
       void navigate({ to: "/quotations", search: { type: target.search.type } });
+    } else if (target.to === "/attendance" && target.search?.view === "blank-form") {
+      void navigate({ to: "/attendance", search: { view: "blank-form" } });
     } else {
       void navigate({ to: target.to });
     }

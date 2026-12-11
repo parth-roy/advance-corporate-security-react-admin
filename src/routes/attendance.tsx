@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatCard } from "@/components/acs/StatCard";
 import { AttendanceFormDialog, AttendanceImportDialog } from "@/components/attendance/AttendanceDialogs";
+import { BlankAttendanceFormView } from "@/components/attendance/BlankAttendanceFormView";
 import { SiteAttendanceWorkspace } from "@/components/attendance/SiteAttendanceWorkspace";
 import { useAcsStore } from "@/lib/acs-store";
 import type { AttendanceSiteSummaryItem } from "@/lib/acs-types";
@@ -23,6 +24,7 @@ import {
 import { downloadCsv } from "@/lib/acs-utils";
 
 interface AttendanceSearch {
+  view?: "blank-form";
   site?: string;
   tab?: "mark" | "register" | "calendar" | "log";
   date?: string;
@@ -31,6 +33,7 @@ interface AttendanceSearch {
 
 export const Route = createFileRoute("/attendance")({
   validateSearch: (search: Record<string, unknown>): AttendanceSearch => {
+    const view = search["view"] === "blank-form" ? "blank-form" : undefined;
     const site = typeof search["site"] === "string" && search["site"].trim() ? search["site"] : undefined;
     const rawTab = search["tab"];
     const tab =
@@ -44,6 +47,7 @@ export const Route = createFileRoute("/attendance")({
       ? search["month"]
       : undefined;
     return {
+      ...(view ? { view } : {}),
       ...(site ? { site } : {}),
       ...(tab ? { tab } : {}),
       ...(date ? { date } : {}),
@@ -73,7 +77,7 @@ function AttendancePage() {
   const fetchSummaryRef = useRef(fetchAttendanceSiteSummary);
   fetchSummaryRef.current = fetchAttendanceSiteSummary;
 
-  const { site, tab, date, month } = Route.useSearch();
+  const { view, site, tab, date, month } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
 
   const today = getLocalTodayIso();
@@ -87,7 +91,7 @@ function AttendancePage() {
   const [remoteSummaries, setRemoteSummaries] = useState<AttendanceSiteSummaryItem[] | null>(null);
 
   useEffect(() => {
-    if (site) return;
+    if (site || view === "blank-form") return;
     let active = true;
     void fetchSummaryRef.current(activeMonth, activeDate).then((rows) => {
       if (active) setRemoteSummaries(rows);
@@ -209,6 +213,18 @@ function AttendancePage() {
     };
     void navigate({ search: next });
   };
+
+  if (view === "blank-form") {
+    return (
+      <BlankAttendanceFormView
+        onBack={() =>
+          void navigate({
+            search: {},
+          })
+        }
+      />
+    );
+  }
 
   if (site) {
     return (

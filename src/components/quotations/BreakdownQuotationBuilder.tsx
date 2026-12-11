@@ -135,7 +135,7 @@ function createDefaultSecurityGuardDraft(quotationNo = ""): BreakdownQuotationDr
     monthlyBillingHeading: "MONTHLY BILLING (26 DAYS):",
     monthlyBillingNote: "",
     includedNote:
-      "The wage, statutory contribution and administration components itemised in the above cost breakdown; security compliance and service support as applicable.",
+      "The wage, statutory contribution and administration components itemised in the above commercial rate; security compliance and service support as applicable.",
     terms: [
       "Billing will be based on actual deployed manpower and certified attendance.",
       "The quoted amount covers one Security Guard for 26 days per month, at 08 hours per day.",
@@ -416,7 +416,7 @@ export function BreakdownQuotationBuilder({
       { particulars: "ROUND OFF", rateOrSlab: "-", amountText: formatInrTwoDec(roundedBilling), rowStyle: "GRAND_TOTAL" },
     ];
     setDraft((prev) => ({ ...prev, breakdownRows: newRows }));
-    toast.success("Cost breakdown recalculated & rounded off.");
+    toast.success("Commercial rate recalculated & rounded off.");
   };
 
   // Per Day Basis 1-Click Recalculate
@@ -490,26 +490,34 @@ export function BreakdownQuotationBuilder({
     }));
   };
 
-  const addBreakdownRow = () => {
-    setDraft((prev) => ({
-      ...prev,
-      breakdownRows: [
-        ...prev.breakdownRows,
-        prev.quotationType === "SECURITY_GUARD"
-          ? { particulars: "Other Component", rateOrSlab: "-", amountText: "0.00", rowStyle: "NORMAL" }
-          : {
-              particulars: "ADDITIONAL CHARGE",
-              values: prev.roleColumns.map(() => "0"),
-              rowStyle: "NORMAL",
-            },
-      ],
-    }));
+  const createEmptyBreakdownRow = (d: BreakdownQuotationDraft): QuotationBreakdownRow =>
+    d.quotationType === "SECURITY_GUARD"
+      ? { particulars: "Other Component", rateOrSlab: "-", amountText: "0.00", rowStyle: "NORMAL" }
+      : {
+          particulars: "ADDITIONAL CHARGE",
+          values: d.roleColumns.map(() => "0"),
+          rowStyle: "NORMAL",
+        };
+
+  const insertBreakdownRowAfter = (afterIndex?: number) => {
+    setDraft((prev) => {
+      const nextRow = createEmptyBreakdownRow(prev);
+      const nextRows =
+        afterIndex === undefined
+          ? [...prev.breakdownRows, nextRow]
+          : [
+              ...prev.breakdownRows.slice(0, afterIndex + 1),
+              nextRow,
+              ...prev.breakdownRows.slice(afterIndex + 1),
+            ];
+      return { ...prev, breakdownRows: nextRows };
+    });
   };
 
   const removeBreakdownRow = (idx: number) => {
     setDraft((prev) => {
       if (prev.breakdownRows.length <= 1) {
-        toast.error("At least one cost breakdown row is required.");
+        toast.error("At least one commercial rate row is required.");
         return prev;
       }
       return { ...prev, breakdownRows: prev.breakdownRows.filter((_, i) => i !== idx) };
@@ -634,7 +642,7 @@ export function BreakdownQuotationBuilder({
       return;
     }
     if (draft.breakdownRows.filter((r) => r.particulars.trim()).length === 0) {
-      toast.error("Add at least one cost breakdown row.");
+      toast.error("Add at least one commercial rate row.");
       return;
     }
 
@@ -972,8 +980,15 @@ export function BreakdownQuotationBuilder({
               </div>
             ) : (
               <div className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-2.5">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs font-bold">Role Columns ({draft.roleColumns.length})</Label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <Label className="text-xs font-bold">
+                      Manpower Columns ({draft.roleColumns.length}) — Editable
+                    </Label>
+                    <p className="text-[10px] text-muted-foreground">
+                      Edit column titles, remove down to 1 column, or add up to 6 manpower columns.
+                    </p>
+                  </div>
                   <div className="flex items-center gap-1.5">
                     <Button
                       type="button"
@@ -985,9 +1000,15 @@ export function BreakdownQuotationBuilder({
                       <Calculator className="size-3.5" />
                       {pdCalcOpen ? "Hide Calc" : "Auto-Calc"}
                     </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={addRoleColumn} className="h-7 gap-1 text-xs">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={addRoleColumn}
+                      className="h-7 gap-1 text-xs"
+                    >
                       <Plus className="size-3" />
-                      Add Role
+                      Add Column
                     </Button>
                   </div>
                 </div>
@@ -995,16 +1016,20 @@ export function BreakdownQuotationBuilder({
                   {draft.roleColumns.map((col, idx) => (
                     <div key={idx} className="flex items-center gap-1.5">
                       <Input
+                        aria-label={`Column ${idx + 1} header`}
                         value={col.replace(/\n/g, " ")}
                         onChange={(e) => renameRoleColumn(idx, e.target.value.toUpperCase())}
-                        placeholder={`Role ${idx + 1}`}
+                        placeholder={`Column ${idx + 1} title`}
                         className="h-7 text-xs"
                       />
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="size-7 text-destructive hover:text-destructive"
+                        disabled={draft.roleColumns.length <= 1}
+                        aria-label={`Remove column ${idx + 1}`}
+                        tooltip="Remove this manpower column (minimum 1 column)"
+                        className="size-7 text-destructive hover:text-destructive disabled:opacity-40"
                         onClick={() => removeRoleColumn(idx)}
                       >
                         <Trash2 className="size-3.5" />
@@ -1052,11 +1077,18 @@ export function BreakdownQuotationBuilder({
               </div>
             )}
 
-            {/* Breakdown Rows */}
+            {/* Commercial Rate Rows */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-xs font-bold">Cost Breakdown Rows</Label>
-                <Button type="button" variant="outline" size="sm" onClick={addBreakdownRow} className="h-7 gap-1 text-xs">
+                <Label className="text-xs font-bold">Commercial Rate Rows ({draft.breakdownRows.length})</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  tooltip="Add a new commercial rate row at the bottom"
+                  onClick={() => insertBreakdownRowAfter()}
+                  className="h-7 gap-1 text-xs"
+                >
                   <Plus className="size-3" />
                   Add Row
                 </Button>
@@ -1064,8 +1096,9 @@ export function BreakdownQuotationBuilder({
               <div className="max-h-[360px] space-y-2 overflow-y-auto pr-1">
                 {draft.breakdownRows.map((row, rIdx) => (
                   <div key={rIdx} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-2">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <Input
+                        aria-label={`Row ${rIdx + 1} particulars`}
                         value={row.particulars}
                         onChange={(e) => updateRow(rIdx, { particulars: e.target.value })}
                         placeholder="Particulars"
@@ -1075,7 +1108,7 @@ export function BreakdownQuotationBuilder({
                         value={row.rowStyle || "NORMAL"}
                         onValueChange={(v) => updateRow(rIdx, { rowStyle: v as QuotationBreakdownRowStyle })}
                       >
-                        <SelectTrigger className="h-7 w-[112px] text-[11px]">
+                        <SelectTrigger className="h-7 w-[106px] text-[11px]">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1090,7 +1123,20 @@ export function BreakdownQuotationBuilder({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="size-7 text-destructive hover:text-destructive"
+                        aria-label={`Insert row after row ${rIdx + 1}`}
+                        tooltip="Insert a new row right after this row"
+                        className="size-7 shrink-0 text-primary hover:bg-primary/10"
+                        onClick={() => insertBreakdownRowAfter(rIdx)}
+                      >
+                        <Plus className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={draft.breakdownRows.length <= 1}
+                        aria-label={`Remove row ${rIdx + 1}`}
+                        className="size-7 shrink-0 text-destructive hover:text-destructive disabled:opacity-40"
                         onClick={() => removeBreakdownRow(rIdx)}
                       >
                         <Trash2 className="size-3.5" />

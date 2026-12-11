@@ -195,6 +195,12 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
     });
     expect(screen.getByText("19ABCDE1234F1Z5")).toBeInTheDocument();
 
+    // Insert a commercial rate row immediately after row 1 (becomes Service 2)
+    fireEvent.click(screen.getByLabelText("Insert row after service 1"));
+    fireEvent.change(screen.getByLabelText("Service 2"), {
+      target: { value: "Armed Guard Inserted" },
+    });
+
     fireEvent.click(screen.getByRole("button", { name: /Save Quotation/i }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -213,10 +219,11 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
       expect(exportedBody.closingText).toBe("Awaiting your kind approval.");
       expect(exportedBody.metaFields.find((f: { id: string }) => f.id === "mobile")?.enabled).toBe(false);
       expect(exportedBody.metaFields.some((f: { label: string; value: string }) => f.label === "GSTIN NO." && f.value === "19ABCDE1234F1Z5")).toBe(true);
+      expect(exportedBody.rateItems[1]?.serviceName).toBe("Armed Guard Inserted");
     });
   });
 
-  it("supports Per Day Basis Quotation with dynamic role columns, auto-calculation, enlarged logo, and .docx export", async () => {
+  it("supports Per Day Basis Quotation with editable 1..N columns, insert-row-below, COMMERCIAL RATE only, and .docx export", async () => {
     const fetchMock = setupMockFetch();
     renderQuotationsRoute("/quotations?type=per-day");
 
@@ -225,6 +232,8 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
     expect(screen.getByTestId("quotation-editor-pane").className).toContain("xl:overscroll-y-contain");
     expect(screen.getByTestId("quotation-preview-pane").className).toContain("xl:overscroll-contain");
     expect(screen.getByAltText("ACS Logo").className).toContain("h-[112px]");
+    expect(screen.getByText("COMMERCIAL RATE")).toBeInTheDocument();
+    expect(screen.queryByText(/COST BREAKDOWN/i)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("TO value"), {
       target: { value: "Metro Facility Services Ltd." },
@@ -233,8 +242,18 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
       target: { value: "Salt Lake Sector V, Kolkata" },
     });
     fireEvent.click(screen.getByLabelText("Toggle BASE DUTY"));
-    fireEvent.click(screen.getByRole("button", { name: /Add Role/i }));
-    expect(screen.getByText(/Role Columns \(3\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Add Column/i }));
+    expect(screen.getByText(/Manpower Columns \(3\) — Editable/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Column 3 header"), {
+      target: { value: "PATROL OFFICER" },
+    });
+    expect(screen.getByText("PATROL OFFICER")).toBeInTheDocument();
+
+    // Insert row directly after row 2
+    fireEvent.click(screen.getByLabelText("Insert row after row 2"));
+    fireEvent.change(screen.getByLabelText("Row 3 particulars"), {
+      target: { value: "UNIFORM & KIT ALLOWANCE" },
+    });
 
     fireEvent.click(screen.getByRole("button", { name: /Download Word \(\.docx\)/i }));
     await waitFor(() => {
@@ -243,11 +262,19 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
       const body = JSON.parse(String(call?.[1]?.body ?? "{}"));
       expect(body.quotationType).toBe("PER_DAY");
       expect(body.roleColumns.length).toBe(3);
+      expect(body.roleColumns[2]).toBe("PATROL OFFICER");
+      expect(body.breakdownRows[2]?.particulars).toBe("UNIFORM & KIT ALLOWANCE");
       expect(body.metaFields.find((f: { id: string }) => f.id === "baseDuty")?.enabled).toBe(false);
     });
+
+    // Reduce down to 1 editable column cleanly
+    fireEvent.click(screen.getByLabelText("Remove column 3"));
+    fireEvent.click(screen.getByLabelText("Remove column 2"));
+    expect(screen.getByText(/Manpower Columns \(1\) — Editable/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Remove column 1")).toBeDisabled();
   });
 
-  it("supports Only For Security Guard (With Bonus) Quotation calculator, flexible meta toggles, and .docx export", async () => {
+  it("supports Only For Security Guard Quotation with insert-row-below, COMMERCIAL RATE only, and .docx export", async () => {
     const fetchMock = setupMockFetch();
     renderQuotationsRoute("/quotations?type=security-guard");
 
@@ -256,6 +283,8 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
     expect(screen.getByTestId("quotation-editor-pane").className).toContain("xl:overscroll-y-contain");
     expect(screen.getByTestId("quotation-preview-pane").className).toContain("xl:overscroll-contain");
     expect(screen.getByAltText("ACS Logo").className).toContain("h-[112px]");
+    expect(screen.getByText("COMMERCIAL RATE")).toBeInTheDocument();
+    expect(screen.queryByText(/COST BREAKDOWN/i)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("TO value"), {
       target: { value: "Mr. Biswajit Mondal" },
@@ -271,12 +300,19 @@ describe("Quotations Module (Monthly, Per Day Basis & Security Guard Sections + 
     fireEvent.click(screen.getByRole("button", { name: /Recalculate Breakdown & Round Off/i }));
     expect(screen.getByText("34,890.00")).toBeInTheDocument();
 
+    // Insert row directly after row 2
+    fireEvent.click(screen.getByLabelText("Insert row after row 2"));
+    fireEvent.change(screen.getByLabelText("Row 3 particulars"), {
+      target: { value: "WASHING ALLOWANCE" },
+    });
+
     fireEvent.click(screen.getByRole("button", { name: /Download Word \(\.docx\)/i }));
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(([u]) => String(u).includes("/api/admin/quotations/export-docx"));
       expect(call).toBeTruthy();
       const body = JSON.parse(String(call?.[1]?.body ?? "{}"));
       expect(body.quotationType).toBe("SECURITY_GUARD");
+      expect(body.breakdownRows[2]?.particulars).toBe("WASHING ALLOWANCE");
       expect(body.breakdownRows.some((r: { particulars: string }) => r.particulars.includes("Bonus"))).toBe(true);
       expect(body.metaFields.find((f: { id: string }) => f.id === "siteName")?.enabled).toBe(true);
     });

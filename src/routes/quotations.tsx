@@ -20,13 +20,13 @@ const QUOTATION_SECTIONS: {
   {
     id: "per-day",
     label: "Per Day Basis Quotation",
-    description: "Multi-role per-day & 26-day statutory cost breakdown (Basic, ESI, EPF, Admin, Reliever).",
+    description: "Multi-role per-day & 26-day commercial rate table (Basic, ESI, EPF, Admin, Reliever).",
     icon: FileSpreadsheet,
   },
   {
     id: "security-guard",
     label: "Only For Security Guard Quotation",
-    description: "Detailed Security Guard monthly cost breakdown including Bonus & Round Off.",
+    description: "Detailed Security Guard monthly commercial rate schedule including Bonus & Round Off.",
     icon: Shield,
   },
 ];

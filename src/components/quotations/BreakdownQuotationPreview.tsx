@@ -104,7 +104,7 @@ export function quotationRecordToBreakdownDraft(
     includedNote:
       q.includedNote ||
       (fallbackType === "SECURITY_GUARD"
-        ? "The wage, statutory contribution and administration components itemised in the above cost breakdown; security compliance and service support as applicable."
+        ? "The wage, statutory contribution and administration components itemised in the above commercial rate; security compliance and service support as applicable."
         : "Statutory compliance and manpower service support as applicable."),
     terms: q.terms && q.terms.length > 0 ? q.terms : [],
     closingText: q.closingText || "We look forward to your confirmation.",
@@ -261,9 +261,9 @@ export function BreakdownQuotationPreview({
         </p>
       </div>
 
-      {/* Cost Breakdown */}
+      {/* Commercial Rate */}
       <div className="mt-3 mb-2 text-[13.5px] font-bold" style={{ color: "#2F6F98" }}>
-        COMMERCIAL RATE / COST BREAKDOWN
+        COMMERCIAL RATE
       </div>
 
       {isSecurityGuard ? (
@@ -578,7 +578,7 @@ export function printBreakdownQuotationPdf(draft: BreakdownQuotationDraft): bool
     <div style="color:#1F497D;font-size:12.5px;font-weight:700;">${escapeHtml(draft.salutation || "Dear Sir / Madam,")}</div>
     <p style="margin:4px 0 0;line-height:1.42;">${escapeHtml(draft.introText)}</p>
   </div>
-  <div class="sec">COMMERCIAL RATE / COST BREAKDOWN</div>
+  <div class="sec">COMMERCIAL RATE</div>
   <table>
     <thead>${breakdownHeadHtml}</thead>
     <tbody>${breakdownBodyHtml}</tbody>

@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppShell } from "@/components/acs/AppShell";
 import { AcsStoreProvider } from "@/lib/acs-store";
 import {
   deriveSiteEmployees,
@@ -310,5 +311,95 @@ describe("Site-wise Attendance hub, drill-down, date-wise marking, and register 
     expect(capturedHtml).toContain("SITE: MSME Tool &amp; Training Center");
     expect(capturedHtml).not.toContain("Vijay Kumar Shukla");
     expect(capturedHtml).toContain("24 Blank");
+  });
+
+  it("renders Blank Attendance Form directly below Attendance in sidebar with universal blank format (no site or employee names)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/api/admin/auth/me")) {
+        return createJsonResponse({
+          success: true,
+          data: {
+            user: {
+              id: "u1",
+              name: "Admin",
+              email: "admin@advancecorporatesecurity.com",
+              role: "super_admin",
+              isActive: true,
+            },
+          },
+        });
+      }
+      if (url.endsWith("/api/admin/overview")) {
+        return createJsonResponse({ success: true, data: INITIAL_ACS_DATA });
+      }
+      return createJsonResponse({ success: true, data: {} });
+    });
+
+    const queryClient = new QueryClient();
+    const rootRoute = createRootRoute({
+      component: () => (
+        <AuthProvider>
+          <AcsStoreProvider>
+            <AppShell>
+              <Outlet />
+            </AppShell>
+          </AcsStoreProvider>
+        </AuthProvider>
+      ),
+    });
+
+    const attendanceRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/attendance",
+      validateSearch: AttendanceRoute.options.validateSearch!,
+      component: AttendanceRoute.options.component!,
+    });
+
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([attendanceRoute]),
+      history: createMemoryHistory({ initialEntries: ["/attendance"] }),
+      context: { queryClient },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    const blankSidebarLink = await screen.findByRole("link", { name: "Blank Attendance Form" });
+    expect(blankSidebarLink).toBeInTheDocument();
+    fireEvent.click(blankSidebarLink);
+
+    expect(
+      await screen.findByText(/Advance Corporate Security — Monthly Master Roll Sheet \(Blank Printable Format\)/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/SITE:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Vijay Kumar Shukla/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Signature")).toBeInTheDocument();
+    expect(screen.getByText("Authorized Signatory")).toBeInTheDocument();
+
+    let capturedHtml = "";
+    const openSpy = vi.spyOn(window, "open").mockImplementation(
+      () =>
+        ({
+          document: {
+            open: vi.fn(),
+            write: (html: string) => {
+              capturedHtml = html;
+            },
+            close: vi.fn(),
+          },
+          print: vi.fn(),
+        }) as unknown as Window,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Download \/ Save PDF/i }));
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(capturedHtml).toContain("Advance Corporate Security — Monthly Master Roll Sheet (Blank Printable Format)");
+    expect(capturedHtml).not.toContain("SITE:");
+    expect(capturedHtml).toContain(">Signature<");
+    expect(capturedHtml).toContain(">Authorized Signatory<");
   });
 });
